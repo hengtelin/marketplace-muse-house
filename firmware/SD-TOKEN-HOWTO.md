@@ -1,0 +1,83 @@
+# Muse gadget setup — token, Wi-Fi, first-boot guide
+
+One tokenless firmware; each person sets up their own unit.
+Nobody needs to share their token or Wi-Fi password with anyone.
+
+## First boot
+
+Power the gadget on. A setup guide walks you through three steps, each
+skippable:
+
+1. **Pair with Muse** (only if a token is found — see below). Open the
+   Muse app → Settings → Devices → turn on Developer mode → pick your
+   gadget (`MuseGadget-XXXXXX`) and confirm on the device. If no token
+   is found, the guide shows a short note and moves on.
+2. **Wi-Fi** (skipped if pairing already delivered a network, or a
+   saved network exists). Scan the QR code on the gadget screen with
+   your phone — it joins the gadget's setup hotspot and a setup page
+   should pop up. **No page? Open http://192.168.4.1 in your
+   browser.** Pick your network, type its password, tap Connect.
+   **2.4 GHz networks only** — the gadget cannot see or join 5 GHz
+   (a dual-band router's 2.4 GHz name is the one to pick; it is what
+   the scan list shows). After Connect the setup hotspot disappears
+   while the gadget joins your network — watch the gadget screen.
+   Success moves the guide on. Failure shows the reason on screen
+   and the hotspot comes back with the same name and password:
+   rejoin it, open http://192.168.4.1, and retry. Or tap
+   **Skip — use without Wi-Fi**; it will not nag you again. You can
+   start the hotspot anytime later from Settings → Wi-Fi → Wi-Fi
+   setup hotspot, and Settings → Setup guide re-runs this guide
+   (including the Wi-Fi step) anytime.
+3. **Pick your character** — Mapupu, Chubby Mapupu, Little Girl,
+   Ana Bear, or Sketchy Mapupu (scroll down in the grid for the last
+   one). Tap a card, then Done. Change it anytime in
+   Settings → Character.
+
+Re-run the guide anytime from Settings → Setup guide.
+
+## Your Muse token (token.txt)
+
+The gadget needs your own maker SDK token to pair with your Muse
+account:
+
+1. Go to **gadgets.muse.ai → Account → SDK tokens** and create a token.
+2. Save it as **`token.txt`** in the root of the microSD card — just the
+   token, one line, nothing else.
+3. Put the card in the gadget **before** powering it on. The token is
+   imported at boot. Check Settings → Muse → SDK token: it should say
+   `from SD card...` plus the token's last four characters.
+4. Pair in the Muse app as in step 1 above.
+
+Notes:
+
+- The file **stays on the card** after import. After a factory reset it
+  re-imports on the next boot, so you do not need to recreate it.
+- That means the card carries your token: treat the card like a
+  credential. If you prefer, delete `token.txt` yourself once paired.
+  If you give the gadget away, factory-reset it and remove the file.
+- Do not share your token with anyone.
+- A wrong file is ignored and left in place; fix it and reboot.
+- If you insert the card after boot, reboot to import.
+
+## Wi-Fi from the card (wifi.txt, optional)
+
+Instead of the hotspot page, put **`wifi.txt`** in the card root:
+
+```
+YourNetworkName
+YourWiFiPassword
+```
+
+Line 1 is the network name, line 2 the password (leave line 2 empty
+for an open network). It imports at boot the same way as `token.txt`,
+and the file stays on the card — so the card then carries your Wi-Fi
+password too. Same advice: treat it like a credential, or delete the
+file once set up.
+
+## Resetting
+
+Settings → Muse → Reset pairing forgets Wi-Fi, the app pairing, and
+the SD-imported token, and restarts into the setup guide. If
+`token.txt`/`wifi.txt` are still on the card, they re-import on that
+boot. Unpairing from the app keeps the imported token, so re-pairing
+does not need the card again.

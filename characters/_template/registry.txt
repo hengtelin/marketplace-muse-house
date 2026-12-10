@@ -1,0 +1,14 @@
+# Firmware registry entry for <name> — maintainer pastes these when
+# wiring the character in (see firmware/FIRMWARE-INTEGRATION.md).
+# NVS values are append-only: take the next free value from
+# characters/manifest.json; never reuse or reorder existing values,
+# so saved choices on flashed boards keep their meaning.
+
+# muse_pixel_character.h enum (append before MUSE_PIXEL_CHARACTER_COUNT):
+MUSE_PIXEL_CHARACTER_<NAME>_RIG2 = <next free value>,
+
+# S_CHARACTERS[] row (owner's exact label):
+{ "<Owner's exact label>", MUSE_PIXEL_RENDERER_RIG2, &CYCLE_<NAME>, "<name>" }
+
+# Also: MUSE_PIXEL_CHARACTER_NAMES[] entry, port_avatar.py copy lines
+# + rest-shape loop, CMakeLists avatar sources, NVS clamp max.

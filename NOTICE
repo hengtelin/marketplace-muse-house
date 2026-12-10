@@ -1,0 +1,19 @@
+muse-gadget-characters
+Copyright (c) 2026 The muse-gadget-characters contributors
+
+This product includes software developed as part of the Muse gadget
+SDK (facebookincubator/muse-gadget-sdk), licensed under the Apache
+License, Version 2.0.
+
+The directory firmware/sdk-overlay/ is a modified subset of
+facebookincubator/muse-gadget-sdk (base commit recorded in
+firmware/sdk-overlay/BASE_COMMIT.txt). Modifications made for this
+project include: a character settings page and NVS character
+selection, SD-card token.txt/wifi.txt import, a Wi-Fi setup hotspot
+with captive portal, a first-boot setup wizard, internet radio and
+SD MP3 playback, ES3C28P/FNK0104B board support, and the character
+avatar sources under components/muse/avatar/.
+
+A copy of the Apache License 2.0 is included at
+firmware/sdk-overlay/LICENSE-APACHE-2.0. Files derived from the SDK
+retain their original copyright and license headers.

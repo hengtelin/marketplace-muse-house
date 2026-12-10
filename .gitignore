@@ -1,0 +1,40 @@
+# Credentials — NEVER commit. Each person keeps their own on their SD card.
+token.txt
+wifi.txt
+*.pem
+*.key
+.env
+.env.*
+
+# Firmware / build outputs
+*.bin
+*.elf
+*.map
+build/
+build-*/
+sdkconfig
+sdkconfig.old
+
+# Host build artifacts
+*.o
+*.a
+anim_generic
+anim_template
+census_check
+census_ana*
+census_girl*
+census_sketchy*
+probe_preview
+__pycache__/
+*.pyc
+
+# Render scratch
+frames/
+*_frames/
+*.ppm
+metrics_*.json
+metrics_*.csv
+
+# OS / editor
+.DS_Store
+*.swp

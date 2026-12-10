@@ -1,0 +1,5 @@
+name: character_creation
+title: Rig2 character creation with adversarial review loop
+description: Create a new Muse gadget Rig2 character end to end — brief, rest capture, demo, automated gates including a motion-quality metric, fresh-context reviewer loop until PASS, owner approval, full cycle video, and firmware card.
+category: Creation
+include_in_prompt: false

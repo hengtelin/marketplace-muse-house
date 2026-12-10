@@ -1,0 +1,5 @@
+Overlay base: facebookincubator/muse-gadget-sdk @ 693cde9a884ad1edc87251b9f8944815f8de4809
+Apply: copy esp32/ from this directory over your SDK checkout's esp32/
+(rsync -a firmware/sdk-overlay/esp32/ <sdk>/esp32/), then build.
+components/muse/avatar/ is gitignored upstream; it is included here
+pre-generated and can be regenerated with ../port_avatar.py.

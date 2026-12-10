@@ -1,0 +1,51 @@
+{
+  "characters": [
+    {
+      "author": "repo owner",
+      "frame": "sdf",
+      "label": "Mapupu",
+      "name": "mapupu",
+      "notes": "SDF renderer; talking fallback. Marketplace-group artwork.",
+      "nvs_value": 0,
+      "status": "shipped"
+    },
+    {
+      "author": "repo owner",
+      "frame": "chubby",
+      "label": "Chubby Mapupu",
+      "name": "mapupu_rig2",
+      "notes": "Rig2 standard frame (wide/chubby). Marketplace-group artwork.",
+      "nvs_value": 1,
+      "status": "shipped"
+    },
+    {
+      "author": "repo owner",
+      "frame": "girl_ana",
+      "label": "Little Girl",
+      "name": "girl",
+      "notes": "Rig2 slim standard frame. Legacy census exception: demo deep-lean interior 48px, cycle never hits it.",
+      "nvs_value": 2,
+      "status": "shipped"
+    },
+    {
+      "author": "repo owner",
+      "frame": "girl_ana",
+      "label": "Ana Bear",
+      "name": "ana",
+      "notes": "Polar bear, honey-pot prop.",
+      "nvs_value": 3,
+      "status": "shipped"
+    },
+    {
+      "author": "repo owner",
+      "frame": "chubby",
+      "label": "Sketchy Mapupu",
+      "name": "sketchy",
+      "notes": "Marker-sketch style on Chubby frame; sprout length = ear length.",
+      "nvs_value": 4,
+      "status": "shipped"
+    }
+  ],
+  "comment": "Shipped characters. nvs_value is append-only: new characters take the next free value; never reuse or reorder, so saved choices on flashed boards keep their meaning.",
+  "next_nvs_value": 5
+}
