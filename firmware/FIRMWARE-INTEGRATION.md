@@ -21,6 +21,8 @@ checkout, or recreate the pieces from the descriptions below.
 
 FNK0104B / ES3C28P class: ESP32-S3, 16 MB flash, 8 MB PSRAM,
 ILI9341 display (320×240), FT6336G touch, ES8311 codec, microSD.
+Full board reference — pin map, battery/SD specs, memory budget,
+flashing, quirks — is in [`../HARDWARE.md`](../HARDWARE.md).
 The Rig2 engine uses ~492 KB of PSRAM (buffers need an explicit
 PSRAM annotation — the sdkconfig PSRAM flag alone does not move
 them); bench estimate ~11–20 ms/frame against a 40 ms budget, real

@@ -19,11 +19,12 @@ This is a hobby project, licensed under the Apache License 2.0 (see `LICENSE`) �
 ## Prerequisites
 
 - A host machine with a C compiler (`cc`), Python 3 + Pillow, and ffmpeg (cycle video only). Phases 1–6 are entirely host-side.
-- For firmware (phase 7): **your own `muse-gadget-sdk` checkout** and an ESP-IDF install that builds it, plus an FNK0104B / ES3C28P-class board (ESP32-S3, 16 MB flash, 8 MB PSRAM, ILI9341 display, FT6336G touch) if you want to flash and verify on hardware.
+- For firmware (phase 7): **your own `muse-gadget-sdk` checkout** and an ESP-IDF install that builds it, plus an FNK0104B / ES3C28P-class board (ESP32-S3, 16 MB flash, 8 MB PSRAM, ILI9341 display, FT6336G touch) if you want to flash and verify on hardware. Board details, pin map, battery/SD specs, and quirks: [`HARDWARE.md`](HARDWARE.md).
 - A reference for the character (image or description) and the owner's chosen name for the card.
 
 ## What is in this repo
 
+- `HARDWARE.md` — the shared FNK0104B / ES3C28P board: pin map, display/touch notes, battery and microSD specs, memory budget, flashing, known quirks. Read it before touching board code or ordering parts.
 - `skill/character_creation/` — the character-creation process: brief, rest capture, demo + gates, adversarial review loop, owner approval, full cycle, firmware card.
 - `engine/` — the generic Rig2 capture-warp engine and the sample characters: Mapupu (Chubby frame), Little Girl, Ana Bear, Sketchy Mapupu, plus the SDF Mapupu path in the cycle template.
 - `cycle/` — the 238.4 s idle-cycle template (dances, signs, songs, scenes) any character can be fitted into.
