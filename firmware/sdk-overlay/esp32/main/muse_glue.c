@@ -608,21 +608,7 @@ static void keeper_task(void *arg) {
         bool have = s_ssid[0] != '\0';
         /* No hotspot auto-start here: the first-boot wizard starts it
          * on its Wi-Fi step, Settings starts it manually, and a saved
-         * network (any path) auto-skips that step.
-         *
-         * While the setup hotspot AP is up the keeper must not scan
-         * or join underneath it: one radio, and a saved-but-failing
-         * network retried in a loop under the AP made the hotspot
-         * unjoinable ("Unable to join", 2026-12-09 -- credentials
-         * persisted by a hung join, hotspot fine before they were
-         * saved). The one exception is the hotspot's own join: state
-         * CONNECTING with the AP already down is exactly when the
-         * keeper should join the just-submitted network. */
-        wifi_hotspot_status_t hs;
-        wifi_hotspot_status(&hs);
-        bool hotspot_owns_radio =
-            hs.state != WIFI_HOTSPOT_OFF &&
-            !(hs.state == WIFI_HOTSPOT_CONNECTING && !wifi_mgr_ap_active());
+         * network (any path) auto-skips that step. */
         napped = napped && s_nap;
         if (!muse_settings_wifi_on() || !have) {
             if (wifi_mgr_is_connected()) {
@@ -648,10 +634,6 @@ static void keeper_task(void *arg) {
             backoff = RETRY_MIN_US;
             away_backoff = AWAY_MIN_US;
             s_away = false;
-        } else if (hotspot_owns_radio) {
-            /* Wait for the hotspot; retry promptly once it is off
-             * (or down for its own join). */
-            next_try = 0;
         } else if (!s_editing && esp_timer_get_time() >= next_try) {
             // NVS has Muse's changes (s_editing is clear), so Link joins from
             // the same list the settings show.

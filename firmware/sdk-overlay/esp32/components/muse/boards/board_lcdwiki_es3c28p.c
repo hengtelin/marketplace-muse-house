@@ -46,6 +46,7 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_codec_dev_defaults.h"
 #include "esp_lcd_ili9341.h"
 #include "esp_lcd_panel_io.h"
@@ -157,6 +158,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         .duty = 0,
     };
     if (ledc_timer_config(&bl_timer) != ESP_OK || ledc_channel_config(&bl_ch) != ESP_OK) {
+        ESP_LOGE(TAG, "display: backlight LEDC config failed");
         return NULL;
     }
 
@@ -169,6 +171,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         .max_transfer_sz = LCD_H_RES * DRAW_BUF_LINES * 2,
     };
     if (spi_bus_initialize(LCD_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK) {
+        ESP_LOGE(TAG, "display: SPI bus init failed (DMA channel/heap?)");
         return NULL;
     }
     esp_lcd_panel_io_handle_t io;
@@ -182,6 +185,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         .lcd_param_bits = 8,
     };
     if (esp_lcd_new_panel_io_spi(LCD_HOST, &io_cfg, &io) != ESP_OK) {
+        ESP_LOGE(TAG, "display: panel IO alloc failed");
         return NULL;
     }
     /* RST is tied to the board's EN line, so the driver gets no reset pin:
@@ -192,6 +196,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         .bits_per_pixel = 16,
     };
     if (esp_lcd_new_panel_ili9341(io, &panel_cfg, &s_panel) != ESP_OK) {
+        ESP_LOGE(TAG, "display: ILI9341 panel alloc failed");
         return NULL;
     }
     esp_lcd_panel_reset(s_panel);
@@ -209,7 +214,9 @@ static lv_display_t *display_start(lv_indev_t **touch)
     esp_lv_adapter_config_t adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
     adapter_cfg.task_core_id = MUSE_UI_CORE;
     adapter_cfg.task_priority = MUSE_UI_PRIORITY;
+    adapter_cfg.stack_in_psram = true;   /* Step 0d: LVGL task stack 8 KB internal -> PSRAM (adapter falls back to internal) */
     if (esp_lv_adapter_init(&adapter_cfg) != ESP_OK) {
+        ESP_LOGE(TAG, "display: LVGL adapter init failed (task stack heap?)");
         return NULL;
     }
     const esp_lv_adapter_display_config_t disp_cfg = {
@@ -228,6 +235,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
     };
     lv_display_t *disp = esp_lv_adapter_register_display(&disp_cfg);
     if (!disp) {
+        ESP_LOGE(TAG, "display: LVGL display register failed (draw buffers)");
         return NULL;
     }
     /* BGR above pairs with byte-swapped RGB565, per the references; only
@@ -261,6 +269,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
     esp_lcd_panel_io_i2c_config_t tp_io_cfg = ESP_LCD_TOUCH_IO_I2C_FT6x36_CONFIG();
     tp_io_cfg.scl_speed_hz = 400000;
     if (esp_lcd_new_panel_io_i2c(s_i2c, &tp_io_cfg, &tp_io) != ESP_OK) {
+        ESP_LOGE(TAG, "display: touch panel IO alloc failed");
         return NULL;
     }
     /* Native touch is 240x320 portrait. esp_lcd_touch applies the
@@ -314,6 +323,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         ESP_LOGE(TAG, "touch unavailable; continuing without touch");
     }
     if (esp_lv_adapter_start() != ESP_OK) {
+        ESP_LOGE(TAG, "display: LVGL adapter start failed");
         return NULL;
     }
     return disp;
@@ -346,20 +356,80 @@ static void display_pause(bool pause)
 
 /* One ES8311 does both directions over a duplex I2S bus. Its amp enable is
  * active low, which the codec driver's pa_pin handling doesn't express, so
- * the pin is driven here and the driver gets no pa_pin. */
-static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
+ * the pin is driven here and the driver gets no pa_pin.
+ *
+ * Init must clean up after itself and retry: this runs once at boot,
+ * concurrently with Wi-Fi/BLE bring-up in the main task, so a transient
+ * internal/DMA heap shortage or an I2C NACK from the codec used to leave
+ * the gadget in a permanent ERROR state (seen 2026-12-09, wizardfix5
+ * era, no SD card inserted). Worse, the old code leaked the claimed I2S
+ * channel on any post-allocation failure, so even a retry could never
+ * succeed. Every failure path below releases what it took, in reverse
+ * order, and the wrapper retries a few times before giving up; the
+ * caller degrades gracefully (face usable, no sound) if it still fails.
+ *
+ * The ES8311's I2C address is strap-dependent (CE pin): 0x18 is this
+ * board's documented address, 0x19 is the other strap. The touch
+ * controller shares the bus, so touch working proves the bus is alive
+ * but says nothing about the codec. Probe both and use whichever ACKs,
+ * logging it, so a board variant strapped the other way still gets
+ * audio instead of a silent permanent failure. */
+static esp_err_t audio_init_once(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
 {
+    *spk = NULL;
+    *mic = NULL;
+    ESP_LOGI(TAG, "audio init: heap internal %u (largest %u), dma %u (largest %u), psram %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    ESP_LOGI(TAG, "audio init: stage codec probe");
+    esp_err_t probe18 = i2c_master_probe(s_i2c, 0x18, 100);
+    esp_err_t probe19 = probe18 == ESP_OK ? ESP_ERR_NOT_FOUND
+                                          : i2c_master_probe(s_i2c, 0x19, 100);
+    ESP_LOGI(TAG, "audio init: codec probe 0x18 %s, 0x19 %s",
+             probe18 == ESP_OK ? "ACK" : esp_err_to_name(probe18),
+             probe18 == ESP_OK ? "not probed"
+                               : probe19 == ESP_OK ? "ACK" : esp_err_to_name(probe19));
+    if (probe18 != ESP_OK && probe19 == ESP_OK) {
+        ESP_LOGW(TAG, "audio init: ES8311 answers at 0x19, not the documented 0x18; using 0x19");
+    }
+    /* esp_codec_dev wants the 8-bit form (0x30 = 0x18 << 1). */
+    uint8_t codec_addr = probe18 == ESP_OK ? ES8311_CODEC_DEFAULT_ADDR : 0x19 << 1;
+
     const gpio_config_t pa_cfg = {
         .pin_bit_mask = 1ULL << PA_EN,
         .mode = GPIO_MODE_OUTPUT,
     };
-    ESP_RETURN_ON_ERROR(gpio_config(&pa_cfg), TAG, "amp pin");
+    esp_err_t err = gpio_config(&pa_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: amp pin: %s", esp_err_to_name(err));
+        return err;
+    }
     gpio_set_level(PA_EN, 0);   /* unmute */
 
-    i2s_chan_handle_t tx, rx;
+    i2s_chan_handle_t tx = NULL, rx = NULL;
+    bool tx_on = false, rx_on = false;
+    const audio_codec_data_if_t *data_if = NULL;
+    const audio_codec_ctrl_if_t *ctrl_if = NULL;
+    const audio_codec_gpio_if_t *gpio_if = NULL;
+    const audio_codec_if_t *codec = NULL;
+
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan_cfg.auto_clear = true;
-    ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &tx, &rx), TAG, "i2s channel");
+    /* DMA buffers are internal/DMA-capable RAM, the scarce pool at boot:
+     * the default 6 descriptors x 240 frames x 4 B is ~5.8 KB per
+     * direction (~11.5 KB duplex). 4 descriptors still queue 960 frames
+     * (60 ms at 16 kHz) per direction against 20 ms read/write chunks,
+     * and save ~3.8 KB of DMA heap for Wi-Fi/BLE. */
+    chan_cfg.dma_desc_num = 4;
+    ESP_LOGI(TAG, "audio init: stage i2s channel");
+    err = i2s_new_channel(&chan_cfg, &tx, &rx);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: i2s channel: %s", esp_err_to_name(err));
+        goto fail;
+    }
     const i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(MUSE_AUDIO_RATE),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
@@ -371,17 +441,41 @@ static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t 
             .din = I2S_DIN,
         },
     };
-    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &std_cfg), TAG, "i2s tx");
-    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &std_cfg), TAG, "i2s rx");
-    ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), TAG, "i2s tx on");
-    ESP_RETURN_ON_ERROR(i2s_channel_enable(rx), TAG, "i2s rx on");
+    err = i2s_channel_init_std_mode(tx, &std_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: i2s tx: %s", esp_err_to_name(err));
+        goto fail;
+    }
+    err = i2s_channel_init_std_mode(rx, &std_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: i2s rx: %s", esp_err_to_name(err));
+        goto fail;
+    }
+    ESP_LOGI(TAG, "audio init: stage i2s enable");
+    err = i2s_channel_enable(tx);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: i2s tx on: %s", esp_err_to_name(err));
+        goto fail;
+    }
+    tx_on = true;
+    err = i2s_channel_enable(rx);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init: i2s rx on: %s", esp_err_to_name(err));
+        goto fail;
+    }
+    rx_on = true;
 
     audio_codec_i2s_cfg_t i2s_cfg = { .port = I2S_NUM_0, .rx_handle = rx, .tx_handle = tx };
-    const audio_codec_data_if_t *data_if = audio_codec_new_i2s_data(&i2s_cfg);
-    audio_codec_i2c_cfg_t i2c_cfg = { .port = I2C_NUM_0, .addr = ES8311_CODEC_DEFAULT_ADDR, .bus_handle = s_i2c };
-    const audio_codec_ctrl_if_t *ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg);
-    const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
-    ESP_RETURN_ON_FALSE(data_if && ctrl_if && gpio_if, ESP_ERR_NO_MEM, TAG, "codec interfaces");
+    data_if = audio_codec_new_i2s_data(&i2s_cfg);
+    audio_codec_i2c_cfg_t i2c_cfg = { .port = I2C_NUM_0, .addr = codec_addr, .bus_handle = s_i2c };
+    ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg);
+    gpio_if = audio_codec_new_gpio();
+    if (!data_if || !ctrl_if || !gpio_if) {
+        ESP_LOGE(TAG, "audio init: codec interfaces out of memory (data %p ctrl %p gpio %p)",
+                 (const void *)data_if, (const void *)ctrl_if, (const void *)gpio_if);
+        err = ESP_ERR_NO_MEM;
+        goto fail;
+    }
 
     es8311_codec_cfg_t es_cfg = {
         .ctrl_if = ctrl_if,
@@ -391,14 +485,65 @@ static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t 
         .use_mclk = true,
         .hw_gain = { .pa_voltage = 5.0, .codec_dac_voltage = 3.3 },
     };
-    const audio_codec_if_t *codec = es8311_codec_new(&es_cfg);
-    ESP_RETURN_ON_FALSE(codec, ESP_FAIL, TAG, "ES8311 not responding");
+    ESP_LOGI(TAG, "audio init: stage es8311 new (I2C)");
+    codec = es8311_codec_new(&es_cfg);
+    if (!codec) {
+        ESP_LOGE(TAG, "audio init: ES8311 not responding at 0x%02x (probe 0x18 %s)",
+                 codec_addr >> 1, probe18 == ESP_OK ? "ACK" : "no ACK");
+        err = ESP_FAIL;
+        goto fail;
+    }
 
     esp_codec_dev_cfg_t out_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = codec, .data_if = data_if };
     esp_codec_dev_cfg_t in_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_IN, .codec_if = codec, .data_if = data_if };
     *spk = esp_codec_dev_new(&out_cfg);
     *mic = esp_codec_dev_new(&in_cfg);
-    return *spk && *mic ? ESP_OK : ESP_FAIL;
+    if (!*spk || !*mic) {
+        ESP_LOGE(TAG, "audio init: codec devices out of memory (spk %p mic %p)",
+                 (void *)*spk, (void *)*mic);
+        err = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+    return ESP_OK;
+
+fail:
+    /* Release everything, reverse order, so a retry starts clean. The
+     * shared codec/data interfaces are deleted only after both devices
+     * that reference them. */
+    if (*mic) esp_codec_dev_delete(*mic);
+    if (*spk) esp_codec_dev_delete(*spk);
+    *spk = NULL;
+    *mic = NULL;
+    if (codec) audio_codec_delete_codec_if(codec);
+    if (data_if) audio_codec_delete_data_if(data_if);
+    if (ctrl_if) audio_codec_delete_ctrl_if(ctrl_if);
+    if (gpio_if) audio_codec_delete_gpio_if(gpio_if);
+    if (rx_on) i2s_channel_disable(rx);
+    if (tx_on) i2s_channel_disable(tx);
+    if (rx) i2s_del_channel(rx);
+    if (tx) i2s_del_channel(tx);
+    gpio_set_level(PA_EN, 1);   /* mute the amp while there is no codec */
+    return err;
+}
+
+static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
+{
+    static const int retry_delay_ms[] = { 250, 750 };
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        err = audio_init_once(spk, mic);
+        if (err == ESP_OK) {
+            if (attempt > 1) {
+                ESP_LOGI(TAG, "audio init: succeeded on attempt %d", attempt);
+            }
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "audio init: attempt %d/3 failed: %s", attempt, esp_err_to_name(err));
+        if (attempt <= 2) {
+            vTaskDelay(pdMS_TO_TICKS(retry_delay_ms[attempt - 1]));
+        }
+    }
+    return err;
 }
 
 static unsigned poll_buttons(void)

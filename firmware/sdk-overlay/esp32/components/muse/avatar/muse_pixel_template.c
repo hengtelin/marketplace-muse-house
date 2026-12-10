@@ -18,6 +18,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"   /* EXT_RAM_BSS_ATTR */
+#else
+#define EXT_RAM_BSS_ATTR
+#endif
 
 #define W MUSE_PX_W
 #define H MUSE_PX_H
@@ -69,8 +74,11 @@ static bool s_scheme_init;
 static uint16_t s_pal[C_COUNT];
 static uint16_t s_pal_dim[C_COUNT];
 
-static uint8_t s_fb[W * H];
-static uint8_t s_mask[W * H];
+/* Step 0d heap fix: these four 128x80 buffers were 40,960 B of
+ * internal .bss (map: s_fb/s_mask/tmp/tmp_mask 10,240 B each),
+ * starving Wi-Fi/BLE/I2S DMA. PSRAM, like rig_cycle_engine's. */
+static uint8_t s_fb[W * H] EXT_RAM_BSS_ATTR;
+static uint8_t s_mask[W * H] EXT_RAM_BSS_ATTR;
 
 static const uint8_t BAYER4[4][4] = {
     { 0, 8, 2, 10 },
@@ -3159,8 +3167,8 @@ void cycle_pixel_render(const muse_pose_t *p)
         roll_ang = s_tip_ang;
     }
     if (do_roll) {
-        static uint8_t tmp[W * H];
-        static uint8_t tmp_mask[W * H];
+        static uint8_t tmp[W * H] EXT_RAM_BSS_ATTR;
+        static uint8_t tmp_mask[W * H] EXT_RAM_BSS_ATTR;
         memcpy(tmp, s_fb, sizeof(tmp));
         memcpy(tmp_mask, s_mask, sizeof(tmp_mask));
         float ca = cosf(roll_ang), sa = sinf(roll_ang);

@@ -27,6 +27,14 @@
  */
 esp_err_t muse_ui_start(void);
 
+/* Split boot (Step 0d): display + backlight + boot splash first, so a
+ * later init stage can never leave a black screen with no evidence;
+ * then muse_ui_build() for the full tile UI. muse_ui_start() is both. */
+esp_err_t muse_ui_display_start(void);
+esp_err_t muse_ui_build(void);
+/* Update the boot splash line (no-op once the full UI is built). */
+void muse_ui_boot_status(const char *text);
+
 /* From any task: the screen has gone dark for sleep (and not yet woken). */
 bool muse_ui_dark(void);
 /* From any task: ask the UI to slide back to the face on its next frame

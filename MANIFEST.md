@@ -73,3 +73,24 @@ never hand-edit them.
   (files, demo, fresh census, rest identity, motion vs control).
 - `characters/manifest.json` — Shipped characters, frame, author,
   NVS value, status; next free NVS value.
+
+## SD-loaded characters
+
+- `firmware/sd-characters/README.md` — `.mchar` v1 format spec + use
+  (drop in `/characters/`, filename stem = id, caps 8 loaded / 64
+  examined, reboot, double-tap to choose, missing-card fallback).
+- `firmware/sd-characters/export_mchar.py` — exporter from a
+  contributed package (never compiles contributed C).
+- `firmware/sd-characters/sketchy_sd.mchar` (omitted from the GitHub
+  import; regenerable with the exporter) — sample SD character
+  (3,937 B, id `sketchy_sd`; built-in id `sketchy` is reserved).
+- `firmware/sd-characters/mchar.h` / `mchar.c` — reference parser,
+  shared with the firmware.
+- `firmware/sd-characters/character_tap.h` / `character_tap.c` —
+  double-tap gesture state machine, shared with the firmware.
+- `firmware/sdk-overlay/esp32/components/muse/muse_sd_character.*`,
+  `muse_sd_cycle.c`, `muse_sd_rig.c` — SD character loading in the
+  firmware overlay.
+- `firmware/sdk-overlay/esp32/components/muse/muse_app.c`,
+  `muse_audio.c` / `muse_audio.h` — boot ordering (display first,
+  audio heap fix) and audio availability/degradation.

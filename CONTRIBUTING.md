@@ -1,9 +1,10 @@
 # Contributing a character
 
-Anyone in the group can add a character. A character is mostly data,
-so a contribution is one folder plus a pull request; merging it adds
-a card to the next firmware build. Characters are compiled into
-firmware — there is no runtime/SD loading (yet).
+Anyone can add a character. A character is mostly data, so a
+contribution is one folder plus a pull request; merging it adds a
+card to the next firmware build. Characters can also be loaded from
+the microSD card at runtime (see "SD-loaded characters" below) — no
+rebuild needed to try one on a board.
 
 **If you are a contributor's Muse:** follow
 `skill/character_creation/SKILL.md` end to end. This file is the
@@ -134,3 +135,25 @@ updated in the same PR that ships the character.
 
 Rig2 characters are idle-only in v1 (baked eyes/smile, no talking
 mouth). The SDF Mapupu card remains the talking fallback.
+
+## SD-loaded characters
+
+A contributed character package can be exported to a single
+`.mchar` file and loaded from the microSD card — no firmware
+rebuild:
+
+```
+python3 firmware/sd-characters/export_mchar.py characters/<name> <name>.mchar
+```
+
+Copy the file to `/characters/` on the card (filename stem must
+equal the character id inside the file), reboot, and it appears as
+an extra card after the built-ins in Settings → Character (and in
+the first-boot wizard). Up to 8 SD characters load; invalid files
+are skipped with a note, never a crash. **Double-tap a card to
+choose it** (single tap only highlights; a Done fallback remains).
+If a selected SD character's card is removed, the gadget falls back
+to Mapupu and restores the selection when the card returns. Format
+spec and limits: `firmware/sd-characters/README.md`. The exporter
+never compiles contributed C; host gates above still apply before
+sharing a `.mchar`.

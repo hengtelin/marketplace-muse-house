@@ -89,10 +89,3 @@ bool wifi_mgr_cached_scan_has(const char *ssid);
 bool wifi_mgr_ap_start(const char *ssid, const char *password);
 void wifi_mgr_ap_stop(void);
 bool wifi_mgr_ap_active(void);
-/* Phones currently associated with the setup AP (0 when down). */
-int wifi_mgr_ap_station_count(void);
-/* Hotspot worker only: permit its one-shot network-list scan while
- * the AP is up. Every other STA scan/join/reconnect is refused
- * while the AP is up -- one radio, and STA activity underneath the
- * AP makes it unjoinable. */
-void wifi_mgr_ap_scan_allow(bool allow);

@@ -90,7 +90,9 @@ script, then re-run.
 Character-page reference behaviour: Settings → Character, 2-column
 grid of 147×120 cards (8 px gaps) on the 320×240 screen, each card
 a static rest render (104×92) + name; tap selects immediately and
-persists; selected card highlighted; grid is a row-wrap flex in the
+persists; selected card highlighted. Single tap highlights only,
+double-tap selects (Done button fallback) — built-ins and SD
+characters alike; grid is a row-wrap flex in the
 scrolling Settings list so more characters just add rows. Rig2
 characters are idle-only v1 (baked eyes/smile, no talking mouth) —
 note that under the grid; SDF Mapupu is the talking fallback.
@@ -134,12 +136,28 @@ for anyone adapting instead of applying.
   manual start/stop in Settings; auto only when no network saved.
   (Nobody should have to type a Wi-Fi password on the on-device
   multi-tap keyboard.)
+- SD-loaded characters (`firmware/sd-characters/`): `.mchar` v1
+  files in `/characters/` on the card, scanned in the same one-mount
+  boot import (registry published before settings init / first
+  render), up to 8 loaded / first 64 directory entries examined in
+  readdir order (candidates sorted by filename after), filename
+  stem = internal id, built-in ids reserved (sample is
+  `sketchy_sd.mchar`), selection persisted by id + display name
+  with Mapupu fallback when missing. Done with no highlight writes
+  nothing; scrolling cancels a pending double-tap but keeps the
+  highlight for Done. Preview buffers are a fixed 248,768 B PSRAM
+  reservation (13 cards) regardless of SD count; worst case ~707 kB.
+  Format spec, exporter and sample in
+  `firmware/sd-characters/README.md`.
 - First-boot wizard: pair (only if a token is found) → Wi-Fi (if
   not delivered by pairing; "Skip — use without Wi-Fi" remembered)
   → character grid; runs once, re-runnable from Settings → Setup
   guide. Reset semantics: unpair keeps the imported token; full
-  factory reset removes it and clears the wizard marker, and files
-  still on the card re-import next boot.
+  factory reset removes it, and files still on the card re-import
+  next boot. Character selection and the `wifi_setup_done` marker
+  both survive unpair/reset (device-level preferences; the funnel
+  serves unpair too, so it clears neither) — only erase-flash or
+  explicitly choosing a built-in clears a saved SD character.
 
 ## Build / flash notes (original build, for reference)
 

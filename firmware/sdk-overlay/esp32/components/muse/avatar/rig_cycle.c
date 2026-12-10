@@ -39,11 +39,9 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
  *   - C_RIM falls back to itself: the template recomputes it per frame
  *     as mix(C_BL, accent), which is also what the SDF figure uses.
  */
-void rig2_select_character(const char *name, const uint32_t *palette)
+void rig2_select_character_data(const void *rig_char, const uint32_t *palette)
 {
-    RIG = !strcmp(name, "sketchy") ? &CHAR_SKETCHY :
-          !strcmp(name, "ana") ? &CHAR_ANA :
-          !strcmp(name, "girl") ? &CHAR_GIRL : &CHAR_MAPUPU;
+    RIG = (const rig_char_t *)rig_char;
     rig_set_character(RIG);
     for (int c = 0; c < C_COUNT; c++) {
         uint8_t m = (uint8_t)c;
@@ -52,17 +50,25 @@ void rig2_select_character(const char *name, const uint32_t *palette)
         }
         s_remap[c] = m;
     }
-    ESP_LOGI(TAG, "character %s (rig %s)", name, RIG->name);
+    ESP_LOGI(TAG, "character %s (rig %s)", RIG->name, RIG->name);
     for (int c = 0; c < C_COUNT; c++)
         if (s_remap[c] != c) ESP_LOGI(TAG, "remap %d->%d", c, s_remap[c]);
     s_have_last = false;
+}
+
+void rig2_select_character(const char *name, const uint32_t *palette)
+{
+    const rig_char_t *rig = !strcmp(name, "sketchy") ? &CHAR_SKETCHY :
+                            !strcmp(name, "ana") ? &CHAR_ANA :
+                            !strcmp(name, "girl") ? &CHAR_GIRL : &CHAR_MAPUPU;
+    rig2_select_character_data(rig, palette);
 }
 
 /* ---------- cycle beat table: drivers -> pose2_t ---------- */
 /* The 14 s demo timeline is NOT the cycle: the wide cycle's dances,
  * songs, stands and walks need their own poses. This table maps the
  * template's per-frame drivers (same values the SDF arm-pose switch
- * uses) to rig poses. Rules (the owner):
+ * uses) to rig poses. Rules:
  *   - no full bend: the spine takes a little (waist/chest sway) and
  *     the body tips instead (tip = lean in px -> radians). The Slug
  *     pick-up tip is NOT a pose: the existing s_tip_ang roll pass

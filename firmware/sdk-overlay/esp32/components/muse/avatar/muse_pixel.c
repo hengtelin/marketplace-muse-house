@@ -42,6 +42,7 @@
 #include "cycle_char.h"
 #include "cycle_pixel.h"
 #include "muse_pixel_character.h"
+#include "muse_sd_character.h"
 #include "muse_settings.h"
 #include "rig_cycle.h"
 
@@ -76,6 +77,34 @@ const char *const MUSE_PIXEL_CHARACTER_NAMES[MUSE_PIXEL_CHARACTER_COUNT] = {
     S_CHARACTERS[4].name,
 };
 
+int muse_pixel_character_card_count(void)
+{
+    return MUSE_PIXEL_CHARACTER_COUNT + muse_sd_character_count();
+}
+
+int muse_pixel_character_card_slot(int card_index)
+{
+    if (card_index < 0) return MUSE_PIXEL_CHARACTER_MAPUPU;
+    if (card_index < MUSE_PIXEL_CHARACTER_COUNT) return card_index;
+    return MUSE_PIXEL_SD_SLOT_BASE + (card_index - MUSE_PIXEL_CHARACTER_COUNT);
+}
+
+const char *muse_pixel_character_card_name(int card_index)
+{
+    if (card_index >= 0 && card_index < MUSE_PIXEL_CHARACTER_COUNT) {
+        return S_CHARACTERS[card_index].name;
+    }
+    const char *name = muse_sd_character_display_name(
+        card_index - MUSE_PIXEL_CHARACTER_COUNT);
+    return name ? name : S_CHARACTERS[0].name;
+}
+
+bool muse_pixel_character_slot_valid(int slot)
+{
+    return (slot >= 0 && slot < MUSE_PIXEL_CHARACTER_COUNT) ||
+           muse_sd_character_slot_valid(slot);
+}
+
 uint32_t muse_pixel_accent(muse_mode_t mode)
 {
     return cycle_pixel_accent(mode);
@@ -91,9 +120,20 @@ void muse_pixel_scale(uint16_t *dst, int stride_px, int x0, int x1, int y0, int 
     cycle_pixel_scale(dst, stride_px, x0, x1, y0, y1);
 }
 
-static void apply_character(muse_pixel_character_t ch)
+static void apply_character(int slot)
 {
-    const muse_pixel_character_info_t *info = &S_CHARACTERS[ch];
+    int sd = muse_sd_character_index_for_slot(slot);
+    if (sd >= 0) {
+        cycle_set_character((const cycle_char_t *)muse_sd_character_cycle(sd));
+        cycle_set_figure_renderer(1);
+        rig2_select_character_data(muse_sd_character_rig(sd),
+                                   muse_sd_character_cycle_palette(sd));
+        return;
+    }
+    if (slot < 0 || slot >= MUSE_PIXEL_CHARACTER_COUNT) {
+        slot = MUSE_PIXEL_CHARACTER_MAPUPU;
+    }
+    const muse_pixel_character_info_t *info = &S_CHARACTERS[slot];
     cycle_set_character(info->cycle_char);
     cycle_set_figure_renderer(info->renderer == MUSE_PIXEL_RENDERER_RIG2 ? 1 : 0);
     if (info->renderer == MUSE_PIXEL_RENDERER_RIG2) {
@@ -108,15 +148,15 @@ static void apply_character(muse_pixel_character_t ch)
  * so no blink starts and the gaze does not move. */
 #define PREVIEW_T 2.5f
 
-void muse_pixel_render_preview(muse_pixel_character_t ch, uint16_t *dst, int dst_w, int dst_h, uint32_t bg_rgb)
+void muse_pixel_render_preview(int ch, uint16_t *dst, int dst_w, int dst_h, uint32_t bg_rgb)
 {
-    if (ch < 0 || ch >= MUSE_PIXEL_CHARACTER_COUNT) {
+    if (!muse_pixel_character_slot_valid(ch)) {
         ch = MUSE_PIXEL_CHARACTER_MAPUPU;
     }
     /* The card background, as RGB565 (same packing as the template's
      * to565 and the rig engine's rgb565). */
     uint16_t bg = (uint16_t)(((bg_rgb >> 19) & 31) << 11 | ((bg_rgb >> 10) & 63) << 5 | ((bg_rgb >> 3) & 31));
-    muse_pixel_character_t cur = muse_pixel_character();
+    int cur = muse_pixel_character();
     apply_character(ch);
     muse_pose_t pose = { .mode = MUSE_MODE_IDLE, .t = PREVIEW_T, .mode_t = PREVIEW_T, .level = 0, .happy = 0 };
     cycle_pixel_render(&pose);
@@ -148,22 +188,28 @@ void muse_pixel_render_preview(muse_pixel_character_t ch, uint16_t *dst, int dst
     apply_character(cur);
 }
 
-muse_pixel_character_t muse_pixel_character(void)
+int muse_pixel_character(void)
 {
-    int ch = muse_settings_character();
-    if (ch < 0 || ch >= MUSE_PIXEL_CHARACTER_COUNT) {
+    int ch = muse_settings_character(); /* effective slot, resolved by ID */
+    if (!muse_pixel_character_slot_valid(ch)) {
         ch = MUSE_PIXEL_CHARACTER_MAPUPU;
     }
-    return (muse_pixel_character_t)ch;
+    return ch;
 }
 
-void muse_pixel_set_character(muse_pixel_character_t ch)
+void muse_pixel_set_character(int ch)
 {
-    if (ch < 0 || ch >= MUSE_PIXEL_CHARACTER_COUNT) {
-        ch = MUSE_PIXEL_CHARACTER_MAPUPU;
+    int sd = muse_sd_character_index_for_slot(ch);
+    if (sd >= 0) {
+        muse_settings_set_sd_character(muse_sd_character_id(sd),
+                                       muse_sd_character_display_name(sd));
+    } else {
+        if (ch < 0 || ch >= MUSE_PIXEL_CHARACTER_COUNT) {
+            ch = MUSE_PIXEL_CHARACTER_MAPUPU;
+        }
+        muse_settings_set_character(ch); /* clears any SD record */
     }
-    muse_settings_set_character((int)ch);
-    apply_character(ch);
+    apply_character(muse_pixel_character());
 }
 
 void muse_pixel_render(const muse_pose_t *pose)

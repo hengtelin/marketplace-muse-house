@@ -18,7 +18,9 @@
 
 /*
  * Boot-time SD setup import (group firmware): one temporary mount of the
- * microSD card imports token.txt (maker SDK token -> NVS) and wifi.txt
+ * microSD card imports token.txt (maker SDK token -> NVS), wifi.txt, and
+ * /characters/ *.mchar SD-loaded characters (registry published
+ * before the UI task is signalled; see muse_sd_character.h)
  * (SSID + password -> saved networks), then unmounts so the SD music
  * player can mount the card lazily later. Both files stay on the card;
  * imports are idempotent and a changed file overwrites. Safe with no

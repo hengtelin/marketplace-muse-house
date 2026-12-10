@@ -35,11 +35,9 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
  *   - C_RIM falls back to itself: the template recomputes it per frame
  *     as mix(C_BL, accent), which is also what the SDF figure uses.
  */
-void rig2_select_character(const char *name, const uint32_t *palette)
+void rig2_select_character_data(const void *rig_char, const uint32_t *palette)
 {
-    RIG = !strcmp(name, "sketchy") ? &CHAR_SKETCHY :
-          !strcmp(name, "ana") ? &CHAR_ANA :
-          !strcmp(name, "girl") ? &CHAR_GIRL : &CHAR_MAPUPU;
+    RIG = (const rig_char_t *)rig_char;
     rig_set_character(RIG);
     for (int c = 0; c < C_COUNT; c++) {
         uint8_t m = (uint8_t)c;
@@ -48,11 +46,19 @@ void rig2_select_character(const char *name, const uint32_t *palette)
         }
         s_remap[c] = m;
     }
-    fprintf(stderr, "rig2: character %s (rig %s), remap:", name, RIG->name);
+    fprintf(stderr, "rig2: character %s (rig %s), remap:", RIG->name, RIG->name);
     for (int c = 0; c < C_COUNT; c++)
         if (s_remap[c] != c) fprintf(stderr, " %d->%d", c, s_remap[c]);
     fprintf(stderr, "\n");
     s_have_last = false;
+}
+
+void rig2_select_character(const char *name, const uint32_t *palette)
+{
+    const rig_char_t *rig = !strcmp(name, "sketchy") ? &CHAR_SKETCHY :
+                            !strcmp(name, "ana") ? &CHAR_ANA :
+                            !strcmp(name, "girl") ? &CHAR_GIRL : &CHAR_MAPUPU;
+    rig2_select_character_data(rig, palette);
 }
 
 /* ---------- cycle beat table: drivers -> pose2_t ---------- */

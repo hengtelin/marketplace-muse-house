@@ -3,7 +3,7 @@
  * The template's figure can be rendered two ways (see README.md):
  *   SDF  — the procedural avatar in muse_pixel_template.c (default).
  *   Rig2 — rig-generic's capture-warp engine (rig_cycle_engine.c, a copy
- *          of engine/rig_engine.c with a figure-only entry point).
+ *          of rig-generic/rig_engine.c with a figure-only entry point).
  *
  * This header is the only thing the template TU includes from the Rig2
  * side. It deliberately does NOT include rig.h or muse_pixel.h: the rig
@@ -103,6 +103,12 @@ void rig2_face_geom(rig2_face_t *g);
  * cycle_char_t, because rig.h and cycle_char.h both define the C_*
  * enum and must never meet in one translation unit.) */
 void rig2_select_character(const char *name, const uint32_t *palette);
+/* Data-based selection for SD-loaded characters: rig_char is a
+ * const rig_char_t* (opaque here, rig.h must not meet cycle_char.h),
+ * palette is the character's cycle palette for the RGB remap. The
+ * struct must stay stable and unmutated for the boot (pointer-identity
+ * caches in the engine). */
+void rig2_select_character_data(const void *rig_char, const uint32_t *palette);
 void rig2_cycle_pose(const rig2_drivers_t *d, pose2_t *out);
 void rig2_last_pose(pose2_t *out);
 /* Composite the last rig2_render_pose() framebuffer 2:1 into the

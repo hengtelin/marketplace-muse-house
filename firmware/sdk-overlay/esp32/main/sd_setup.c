@@ -20,8 +20,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
 
+#include "muse_sd_character.h"
 #include "sdk_token.h"
 #include "wifi_file.h"
 #include "wifi_known.h"
@@ -73,6 +75,220 @@ static void import_both(const char *mount) {
     }
 }
 
+
+#if CONFIG_MUSE_BOARD_LCDWIKI_ES3C28P
+#include <dirent.h>
+#include <sys/stat.h>
+
+#include "esp_heap_caps.h"
+
+/* SD-loaded characters: scan /characters/ *.mchar inside this same
+ * one mount, before app_run() signals storage-ready to the UI task,
+ * so the registry is published before muse_settings_init() resolves
+ * the saved selection and before the first render. Bounds: at most
+ * 64 directory entries examined; candidates sorted byte-wise and
+ * validated in order until 8 are loaded (cap after validation).
+ * No card / no directory is normal and silent. Failures log a
+ * sanitised filename + reason, record a RAM-only Settings note, and
+ * boot continues. */
+#define SD_CHAR_DIR_ENTRIES_MAX 64
+#define SD_CHAR_NAME_MAX 64
+
+static void sanitise_name(const char *in, char *out, size_t out_len)
+{
+    size_t o = 0;
+    for (size_t i = 0; in[i] && o + 1 < out_len; i++) {
+        unsigned char c = (unsigned char)in[i];
+        out[o++] = (c >= 0x20 && c < 0x7f) ? (char)c : '?';
+    }
+    out[o] = '\0';
+}
+
+static bool has_mchar_ext(const char *name, size_t *stem_len)
+{
+    size_t n = strlen(name);
+    if (n <= 6) return false;
+    const char *ext = name + n - 6;
+    const char *want = ".mchar";
+    for (int i = 0; i < 6; i++) {
+        char c = ext[i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != want[i]) return false;
+    }
+    *stem_len = n - 6;
+    return true;
+}
+
+static int cmp_names(const void *a, const void *b)
+{
+    return strcmp((const char *)a, (const char *)b); /* byte-wise */
+}
+
+static void scan_characters(const char *mount)
+{
+    char dirpath[64];
+    snprintf(dirpath, sizeof(dirpath), "%s/characters", mount);
+    DIR *dir = opendir(dirpath);
+    if (!dir) return; /* no directory: silent */
+    static char names[SD_CHAR_DIR_ENTRIES_MAX][SD_CHAR_NAME_MAX] EXT_RAM_BSS_ATTR;  /* 4,096 B internal -> PSRAM (Step 0d) */
+    int ncand = 0, examined = 0;
+    struct dirent *ent;
+    while (examined < SD_CHAR_DIR_ENTRIES_MAX && (ent = readdir(dir)) != NULL) {
+        examined++;
+        const char *name = ent->d_name;
+        if (name[0] == '.' ) continue; /* ., .., ._* AppleDouble, hidden */
+        size_t stem_len;
+        if (!has_mchar_ext(name, &stem_len)) continue;
+        if (strlen(name) >= SD_CHAR_NAME_MAX) {
+            char safe[SD_CHAR_NAME_MAX];
+            sanitise_name(name, safe, sizeof(safe));
+            ESP_LOGW(TAG, "character file skipped: %s: filename too long", safe);
+            muse_sd_character_note_skipped(safe, NULL, "filename too long");
+            continue;
+        }
+        char path[160];
+        snprintf(path, sizeof(path), "%s/%s", dirpath, name);
+        struct stat st;
+        if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue; /* subdirs */
+        memcpy(names[ncand], name, strlen(name) + 1);
+        ncand++;
+    }
+    if (examined >= SD_CHAR_DIR_ENTRIES_MAX && readdir(dir) != NULL) {
+        /* More entries than the examination bound: files beyond it
+         * were never looked at, so a saved character there must be
+         * reported could-not-load, not missing. */
+        ESP_LOGW(TAG, "character folder has more than %d entries; rest not examined",
+                 SD_CHAR_DIR_ENTRIES_MAX);
+        muse_sd_character_note_scan_truncated();
+    }
+    closedir(dir);
+    if (ncand == 0) return;
+    qsort(names, ncand, SD_CHAR_NAME_MAX, cmp_names);
+
+    uint8_t *file_buf = heap_caps_malloc(MCHAR_MAX_FILE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!file_buf) {
+        ESP_LOGW(TAG, "character scan skipped: out of memory");
+        /* Record each candidate stem, so a saved character among
+         * them is reported could-not-load, not missing. */
+        for (int i = 0; i < ncand; i++) {
+            char safe[SD_CHAR_NAME_MAX], stem[SD_CHAR_NAME_MAX];
+            sanitise_name(names[i], safe, sizeof(safe));
+            size_t stem_len = strlen(names[i]) - 6;
+            memcpy(stem, names[i], stem_len);
+            stem[stem_len] = '\0';
+            muse_sd_character_note_skipped(safe, stem, "out of memory");
+        }
+        return;
+    }
+    ESP_LOGI(TAG, "character scan: %d candidate(s), free PSRAM %u",
+             ncand, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    int i = 0;
+    for (; i < ncand && muse_sd_character_count() < MUSE_SD_CHARACTER_MAX; i++) {
+        const char *name = names[i];
+        char safe[SD_CHAR_NAME_MAX];
+        sanitise_name(name, safe, sizeof(safe));
+        size_t stem_len = strlen(name) - 6;
+        char stem[SD_CHAR_NAME_MAX];
+        memcpy(stem, name, stem_len);
+        stem[stem_len] = '\0';
+        char path[160];
+        snprintf(path, sizeof(path), "%s/%s", dirpath, name);
+        struct stat st;
+        const char *reason = NULL;
+        uint8_t *idx = NULL, *msk = NULL;
+        mchar_character_t parsed;
+        if (stat(path, &st) != 0) {
+            reason = "cannot stat file";
+        } else if (st.st_size == 0) {
+            reason = "empty file";
+        } else if (st.st_size < 0 || st.st_size > MCHAR_MAX_FILE) {
+            reason = "file too large (64 KiB cap)";
+        } else {
+            FILE *f = fopen(path, "rb");
+            if (!f) {
+                reason = "cannot open file";
+            } else {
+                size_t got = fread(file_buf, 1, (size_t)st.st_size, f);
+                fclose(f);
+                if (got != (size_t)st.st_size) {
+                    reason = "short read";
+                } else {
+                    /* Peek rest dims to size decoded buffers exactly;
+                     * the parser re-validates everything. */
+                    size_t pixels = MCHAR_MAX_PIXELS;
+                    if (got >= MCHAR_HEADER_LEN) {
+                        unsigned w = file_buf[22] | (file_buf[23] << 8);
+                        unsigned h = file_buf[24] | (file_buf[25] << 8);
+                        if (w >= 16 && w <= 192 && h >= 16 && h <= 160 &&
+                            (size_t)w * h <= MCHAR_MAX_PIXELS) {
+                            pixels = (size_t)w * h;
+                        }
+                    }
+                    idx = heap_caps_malloc(pixels, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                    msk = heap_caps_malloc(pixels, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                    if (!idx || !msk) {
+                        reason = "out of memory";
+                    } else {
+                        mchar_err_t err = mchar_parse(file_buf, got, idx, pixels,
+                                                      msk, pixels, &parsed);
+                        if (err != MCHAR_OK) {
+                            reason = mchar_err_str(err);
+                        } else if (strcmp(stem, parsed.id) != 0) {
+                            reason = "filename does not match character id";
+                        } else if (!muse_sd_character_add(&parsed, idx, msk, &reason)) {
+                            /* reason set by registry (no-cycle, reserved,
+                             * duplicate, limit) */
+                        } else {
+                            idx = msk = NULL; /* registry owns them now */
+                            /* Duplicate display names are allowed; note it. */
+                            for (int j = 0; j < muse_sd_character_count() - 1; j++) {
+                                if (strcmp(muse_sd_character_display_name(j),
+                                           parsed.display_name) == 0) {
+                                    ESP_LOGI(TAG, "character %s shares display name '%s'",
+                                             safe, parsed.display_name);
+                                }
+                            }
+                            ESP_LOGI(TAG, "SD character loaded: %s (%s) slot %d",
+                                     parsed.display_name, parsed.id,
+                                     MUSE_SD_CHARACTER_SLOT_BASE +
+                                         muse_sd_character_count() - 1);
+                        }
+                    }
+                }
+            }
+        }
+        if (reason) {
+            ESP_LOGW(TAG, "character file skipped: %s: %s", safe, reason);
+            muse_sd_character_note_skipped(safe, stem, reason);
+            free(idx);
+            free(msk);
+            if (strcmp(reason, "out of memory") == 0) {
+                /* Partial registry is allowed; later files are smaller
+                 * or larger unpredictably, so keep trying in order. */
+                continue;
+            }
+        }
+    }
+    /* Cap reached with candidates unexamined: note each stem so a
+     * saved character among them reads could-not-load (limit),
+     * not missing. */
+    for (; i < ncand; i++) {
+        char safe[SD_CHAR_NAME_MAX], stem[SD_CHAR_NAME_MAX];
+        sanitise_name(names[i], safe, sizeof(safe));
+        size_t stem_len = strlen(names[i]) - 6;
+        memcpy(stem, names[i], stem_len);
+        stem[stem_len] = '\0';
+        ESP_LOGW(TAG, "character file skipped: %s: character limit reached (8 loaded)", safe);
+        muse_sd_character_note_skipped(safe, stem,
+                                       "character limit reached (8 loaded)");
+    }
+    free(file_buf);
+    ESP_LOGI(TAG, "SD characters: %d loaded, %d skipped, free PSRAM %u",
+             muse_sd_character_count(), muse_sd_character_skipped_count(),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
+#endif /* CONFIG_MUSE_BOARD_LCDWIKI_ES3C28P */
+
 #if CONFIG_MUSE_BOARD_LCDWIKI_ES3C28P
 
 #include "driver/sdmmc_host.h"
@@ -113,6 +329,7 @@ void sd_setup_import_from_sd(void) {
         return;
     }
     import_both(SD_MOUNT);
+    scan_characters(SD_MOUNT);
     esp_vfs_fat_sdcard_unmount(SD_MOUNT, card);
 }
 

@@ -22,6 +22,8 @@
 
 #include "esp_app_desc.h"
 #include "esp_attr.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_timer.h"
 
@@ -41,6 +43,8 @@
 #include "muse_wifi.h"
 
 #include "avatar/muse_pixel_character.h"
+#include "character_tap.h"
+#include "muse_sd_character.h"
 
 /* Keep content in a column that stays inside a round panel (and fits a 368 px one). */
 #define LIST_W 330
@@ -122,12 +126,22 @@ static int64_t s_batt_shown_us;
 #define CHAR_PREVIEW_W 104
 #define CHAR_PREVIEW_H 92
 
-/* Static rest renders, one per character (PSRAM: 5 x 104 x 92 x 2 B).
- * The buffers live as long as the app; the page re-renders them on open
- * and the lv_image_dsc structs point at them. */
-static lv_obj_t *s_character_cards[MUSE_PIXEL_CHARACTER_COUNT];
-static lv_image_dsc_t s_character_dsc[MUSE_PIXEL_CHARACTER_COUNT];
-static uint16_t s_character_preview[MUSE_PIXEL_CHARACTER_COUNT][CHAR_PREVIEW_W * CHAR_PREVIEW_H] EXT_RAM_BSS_ATTR;
+/* Static rest renders, one per card (built-ins + up to 8 SD).
+ * This is a fixed EXT_RAM_BSS reservation of 13 x 104 x 92 x 2 =
+ * 248,768 B of PSRAM whether or not any SD character loads.
+ * Rendered once per boot and retained; the lv_image_dsc structs
+ * point at them. */
+static lv_obj_t *s_character_cards[MUSE_PIXEL_CARD_MAX];
+static lv_image_dsc_t s_character_dsc[MUSE_PIXEL_CARD_MAX];
+static uint16_t s_character_preview[MUSE_PIXEL_CARD_MAX][CHAR_PREVIEW_W * CHAR_PREVIEW_H] EXT_RAM_BSS_ATTR;
+static bool s_character_preview_done[MUSE_PIXEL_CARD_MAX];
+/* Double-tap gesture + highlight state, distinct from saved selection.
+ * Reset on grid rebuild, scroll, and page exit. */
+static character_tap_t s_char_tap;
+static bool s_char_grid_wizard;
+static int s_char_press_card = -1;
+static int s_char_press_x, s_char_press_y;
+static bool s_char_scrolled;
 
 /* Text entry page. */
 static lv_obj_t *s_text_title, *s_text_ta;
@@ -417,6 +431,9 @@ static void show(lv_obj_t *p)
     }
     if (prev == s_sound) {
         muse_voice_set_monitor(false);
+    }
+    if (prev == s_character || prev == s_wizard) {
+        tap_reset(&s_char_tap); /* page exit: no stale pending tap */
     }
     lv_obj_remove_flag(p, LV_OBJ_FLAG_HIDDEN);
     lv_obj_invalidate(p);   /* whole page incl. bg: no stale rectangle */
@@ -810,6 +827,44 @@ static void on_hotspot_skip(lv_event_t *e)
     muse_link_wifi_hotspot_skip();
 }
 
+#if LV_USE_QRCODE
+/* QR paint with evidence + fallback (Step 0d). The canvas is I1:
+ * 168x168 needs only ~3.6 KB (PSRAM via lv_malloc), so a black box
+ * is a paint/invalidate failure, not a big alloc: lv_qrcode_update
+ * invalidates BEFORE painting and never after, and the old code
+ * cached the payload before checking the result, so one failed
+ * update was never retried. Now: white opaque bg (never a black
+ * box), check the result, invalidate after paint, cache only on
+ * success (retry next tick), log heap (never the password). The
+ * SSID+password text under the QR is the manual fallback. */
+static bool qr_paint(lv_obj_t *qr, const char *payload, char *cache, size_t cache_sz)
+{
+    if (!qr || !strcmp(payload, cache)) {
+        return true;
+    }
+    lv_result_t r = lv_qrcode_update(qr, payload, strlen(payload));
+    ESP_LOGI("muse_qr", "qrcode update %s; heap internal %u (largest %u), psram %u",
+             r == LV_RESULT_OK ? "ok" : "FAILED",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    if (r != LV_RESULT_OK) {
+        return false;   /* cache untouched: retried next tick */
+    }
+    strlcpy(cache, payload, cache_sz);
+    lv_obj_invalidate(qr);
+    return true;
+}
+static void qr_style(lv_obj_t *qr)
+{
+    lv_obj_remove_style_all(qr);
+    lv_obj_set_style_bg_color(qr, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(qr, LV_OPA_COVER, 0);
+    lv_obj_set_style_shadow_width(qr, 0, 0);
+    lv_obj_set_style_shadow_opa(qr, LV_OPA_TRANSP, 0);
+}
+#endif
+
 static void tick_hotspot(void)
 {
     muse_wifi_hotspot_status_t hs;
@@ -834,9 +889,12 @@ static void tick_hotspot(void)
     char payload[96];
     snprintf(payload, sizeof(payload), "WIFI:S:%s;T:WPA;P:%s;;", hs.ssid,
              hs.password);
-    if (s_hotspot_qr && strcmp(payload, s_hotspot_qr_payload)) {
-        strlcpy(s_hotspot_qr_payload, payload, sizeof(s_hotspot_qr_payload));
-        lv_qrcode_update(s_hotspot_qr, payload, strlen(payload));
+    if (!qr_paint(s_hotspot_qr, payload, s_hotspot_qr_payload,
+                  sizeof(s_hotspot_qr_payload))) {
+        /* Text fallback is already in s_hotspot_info above. */
+        lv_obj_add_flag(s_hotspot_qr, LV_OBJ_FLAG_HIDDEN);
+    } else if (s_hotspot_qr) {
+        lv_obj_remove_flag(s_hotspot_qr, LV_OBJ_FLAG_HIDDEN);
     }
 #endif
 }
@@ -855,10 +913,7 @@ static void build_wifi_page(lv_obj_t *tile)
     s_hotspot_qr_payload[0] = '\0';
 #if LV_USE_QRCODE
     s_hotspot_qr = lv_qrcode_create(list);
-        lv_obj_remove_style_all(s_hotspot_qr);
-        lv_obj_set_style_bg_opa(s_hotspot_qr, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_shadow_width(s_hotspot_qr, 0, 0);
-        lv_obj_set_style_shadow_opa(s_hotspot_qr, LV_OPA_TRANSP, 0);
+    qr_style(s_hotspot_qr);
     lv_qrcode_set_size(s_hotspot_qr, 168);
     lv_qrcode_set_dark_color(s_hotspot_qr, lv_color_black());
     lv_qrcode_set_light_color(s_hotspot_qr, lv_color_white());
@@ -1229,32 +1284,151 @@ static void tick_sleep(void)
 
 static void tick_character(void)
 {
-    int cur = muse_settings_character();
-    for (int i = 0; i < MUSE_PIXEL_CHARACTER_COUNT; i++) {
+    int cur = muse_settings_character(); /* effective slot */
+    int n = muse_pixel_character_card_count();
+    for (int i = 0; i < n; i++) {
         lv_obj_t *c = s_character_cards[i];
-        bool sel = i == cur;
-        lv_obj_set_style_border_width(c, sel ? 2 : 0, 0);
-        lv_obj_set_style_border_color(c, lv_color_hex(COLOR_ACCENT), 0);
+        if (!c) continue;
+        bool sel = muse_pixel_character_card_slot(i) == cur;
+        bool hl = s_char_tap.highlighted_card == i;
+        /* Selected: accent border + pressed bg. Highlighted only:
+         * green border, normal bg. tick never erases the highlight. */
+        lv_obj_set_style_border_width(c, sel ? 3 : (hl ? 2 : 0), 0);
+        lv_obj_set_style_border_color(c, lv_color_hex(sel ? COLOR_ACCENT : COLOR_OK), 0);
         lv_obj_set_style_bg_color(c, lv_color_hex(sel ? COLOR_CARD_PRESSED : COLOR_CARD), 0);
     }
 }
 
-static void on_character_choice(lv_event_t *e)
+static void wizard_advance(void);
+static void character_select_card(int card)
 {
-    muse_pixel_set_character((muse_pixel_character_t)(intptr_t)lv_event_get_user_data(e));
-    tick_character();   /* highlight follows the tap at once */
+    int slot = muse_pixel_character_card_slot(card);
+    muse_pixel_set_character(slot); /* save + apply */
+    tap_reset(&s_char_tap);
+    if (s_char_grid_wizard) {
+        wizard_advance(); /* character is last: finish (rerun -> Settings home) */
+    } else {
+        show(s_home); /* nav reset BEFORE face, or swipe-back lands here */
+        muse_ui_show_face();
+    }
+}
+
+static void on_character_done(lv_event_t *e)
+{
+    (void)e;
+    int card = -1;
+    if (tap_done_action(&s_char_tap, &card) == TAP_DONE_SELECT) {
+        character_select_card(card); /* highlighted card wins */
+    } else if (s_char_grid_wizard) {
+        wizard_advance(); /* keep current: write nothing */
+    } else {
+        /* Keep current: write NOTHING. Re-applying the effective
+         * character here would, when the saved SD character is
+         * missing (effective Mapupu), erase the retained char_sd
+         * record and destroy the saved selection. The face already
+         * shows the effective character. */
+        tap_reset(&s_char_tap);
+        show(s_home);
+        muse_ui_show_face();
+    }
+}
+
+static void on_character_press(lv_event_t *e)
+{
+    lv_point_t pt;
+    lv_indev_get_point(lv_indev_active(), &pt);
+    s_char_press_card = (int)(intptr_t)lv_event_get_user_data(e);
+    s_char_press_x = pt.x;
+    s_char_press_y = pt.y;
+    s_char_scrolled = false;
+}
+
+static void on_character_pressing(lv_event_t *e)
+{
+    (void)e;
+    lv_point_t pt;
+    lv_indev_get_point(lv_indev_active(), &pt);
+    int dx = pt.x - s_char_press_x, dy = pt.y - s_char_press_y;
+    if (dx * dx + dy * dy > TAP_SLOP_PX * TAP_SLOP_PX) {
+        s_char_scrolled = true; /* drag: this touch cannot become a tap */
+        tap_on_move(&s_char_tap, pt.x, pt.y);
+    }
+}
+
+static void on_character_release(lv_event_t *e)
+{
+    int card = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_point_t pt;
+    lv_indev_get_point(lv_indev_active(), &pt);
+    int dx = pt.x - s_char_press_x, dy = pt.y - s_char_press_y;
+    if (s_char_scrolled || card != s_char_press_card ||
+        dx * dx + dy * dy > TAP_SLOP_PX * TAP_SLOP_PX) {
+        tap_on_scroll(&s_char_tap);
+        s_char_press_card = -1;
+        tick_character();
+        return;
+    }
+    s_char_press_card = -1;
+    tap_event_t ev = tap_on_tap(&s_char_tap,
+                                s_char_grid_wizard ? TAP_CTX_WIZARD : TAP_CTX_SETTINGS,
+                                card, pt.x, pt.y, esp_timer_get_time() / 1000);
+    if (ev == TAP_EVENT_SELECT_RETURN_FACE || ev == TAP_EVENT_SELECT_ADVANCE) {
+        character_select_card(card);
+    } else {
+        tick_character(); /* single tap: highlight only, survives ticks */
+    }
+}
+
+static lv_obj_t *s_scroll_hooked;
+static void on_character_list_deleted(lv_event_t *e)
+{
+    (void)e;
+    s_scroll_hooked = NULL;
+}
+
+static void on_character_scroll(lv_event_t *e)
+{
+    (void)e;
+    s_char_scrolled = true;
+    tap_on_scroll(&s_char_tap); /* scroll + momentum cancel pending tap */
 }
 
 /* The two-column character grid, shared by the Character page and the
  * first-boot wizard's character step. */
-static void build_character_grid(lv_obj_t *list)
+static void build_character_grid(lv_obj_t *list, bool wizard)
 {
+    tap_reset(&s_char_tap); /* rebuild resets highlight + pending */
+    s_char_press_card = -1;
+    s_char_grid_wizard = wizard; /* grid builds before show(), so pass it in */
+    note(list, "Double-tap to choose");
+    if (muse_settings_saved_sd_missing()) {
+        char buf[160];
+        const char *reason = muse_sd_character_unloadable_reason(muse_settings_saved_sd_id());
+        if (reason) {
+            snprintf(buf, sizeof(buf), "%s could not load from the SD card (%s). Showing Mapupu.",
+                     muse_settings_saved_sd_name(), reason);
+        } else {
+            snprintf(buf, sizeof(buf), "%s is on a missing SD card. Showing Mapupu.",
+                     muse_settings_saved_sd_name());
+        }
+        note(list, buf);
+    }
+    if (muse_sd_character_skipped_count() > 0) {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "%d character file(s) skipped: %s",
+                 muse_sd_character_skipped_count(), muse_sd_character_last_skipped());
+        note(list, buf);
+    }
+    /* Scroll/drag cancel for the gesture machine (once per list). */
+    if (s_scroll_hooked != list) {
+        s_scroll_hooked = list;
+        lv_obj_add_event_cb(list, on_character_scroll, LV_EVENT_SCROLL_BEGIN, NULL);
+        lv_obj_add_event_cb(list, on_character_scroll, LV_EVENT_SCROLL_END, NULL);
+        lv_obj_add_event_cb(list, on_character_list_deleted, LV_EVENT_DELETE, NULL);
+    }
     /* Two-column grid of 147x120 cards (8 px gaps; 2x147+8=302 px in
-     * the 304 px list on the 320x240 board). Five cards: Mapupu,
-     * Chubby Mapupu / Little Girl, Ana Bear / Sketchy Mapupu -- the
-     * fifth card starts a third row and the page list scrolls
-     * vertically (scrollbar off), so card size and tap targets stay
-     * as they were for four. */
+     * the 304 px list on the 320x240 board). Built-ins first, then SD
+     * characters; the page list scrolls vertically (scrollbar off). */
     lv_obj_t *grid = lv_obj_create(list);
     lv_obj_remove_style_all(grid);
     lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
@@ -1267,11 +1441,14 @@ static void build_character_grid(lv_obj_t *list)
     lv_obj_set_style_pad_column(grid, 8, 0);
     lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
 
-    for (int i = 0; i < MUSE_PIXEL_CHARACTER_COUNT; i++) {
-        /* Static rest render for the card (v1: not animated; the live
-         * figure on the home screen keeps animating). */
-        muse_pixel_render_preview((muse_pixel_character_t)i, s_character_preview[i], CHAR_PREVIEW_W, CHAR_PREVIEW_H,
-                                  COLOR_CARD);
+    int n = muse_pixel_character_card_count();
+    for (int i = 0; i < n; i++) {
+        int slot = muse_pixel_character_card_slot(i);
+        if (!s_character_preview_done[i]) {
+            muse_pixel_render_preview(slot, s_character_preview[i], CHAR_PREVIEW_W, CHAR_PREVIEW_H,
+                                      COLOR_CARD);
+            s_character_preview_done[i] = true; /* once per boot, retained */
+        }
         s_character_dsc[i].header.magic = LV_IMAGE_HEADER_MAGIC;
         s_character_dsc[i].header.cf = LV_COLOR_FORMAT_RGB565;
         s_character_dsc[i].header.w = CHAR_PREVIEW_W;
@@ -1294,12 +1471,22 @@ static void build_character_grid(lv_obj_t *list)
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_row(c, 4, 0);
         lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_event_cb(c, on_character_choice, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(c, on_character_press, LV_EVENT_PRESSED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(c, on_character_pressing, LV_EVENT_PRESSING, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(c, on_character_release, LV_EVENT_RELEASED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(c, on_character_scroll, LV_EVENT_PRESS_LOST, NULL);
         s_character_cards[i] = c;
 
         lv_obj_t *img = lv_image_create(c);
         lv_image_set_src(img, &s_character_dsc[i]);
-        label(c, &lv_font_montserrat_16, COLOR_TEXT, MUSE_PIXEL_CHARACTER_NAMES[i]);
+        lv_obj_t *name = label(c, &lv_font_montserrat_16, COLOR_TEXT,
+                               muse_pixel_character_card_name(i));
+        lv_obj_set_width(name, CHAR_CARD_W - 12);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    for (int i = n; i < MUSE_PIXEL_CARD_MAX; i++) {
+        s_character_cards[i] = NULL;
     }
     tick_character();
 }
@@ -1308,7 +1495,8 @@ static void build_character_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_character = page(tile, "CHARACTER", true, &list);
-    build_character_grid(list);
+    build_character_grid(list, false);
+    button(list, "Done", COLOR_ACCENT, on_character_done, NULL);
     note(list, "Rig2 characters are idle-only for now: they keep their smile while Muse talks.");
 }
 
@@ -1476,6 +1664,7 @@ static unsigned wizard_current_step(void)
 
 static void wizard_finish(void)
 {
+    tap_reset(&s_char_tap);
     muse_link_setup_wizard_finish();
     muse_link_wifi_hotspot_stop();
     show(s_home);
@@ -1545,10 +1734,7 @@ static void wizard_render_step(void)
         note(s_wizard_list, "Scan the QR code with your phone, then pick your network.");
 #if LV_USE_QRCODE
         s_wizard_qr = lv_qrcode_create(s_wizard_list);
-        lv_obj_remove_style_all(s_wizard_qr);
-        lv_obj_set_style_bg_opa(s_wizard_qr, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_shadow_width(s_wizard_qr, 0, 0);
-        lv_obj_set_style_shadow_opa(s_wizard_qr, LV_OPA_TRANSP, 0);
+        qr_style(s_wizard_qr);
         lv_qrcode_set_size(s_wizard_qr, 168);
         lv_qrcode_set_dark_color(s_wizard_qr, lv_color_black());
         lv_qrcode_set_light_color(s_wizard_qr, lv_color_white());
@@ -1561,8 +1747,8 @@ static void wizard_render_step(void)
                on_wizard_skip_wifi, NULL);
     } else if (step == WIZ_STEP_CHARACTER) {
         note(s_wizard_list, "Pick your character");
-        build_character_grid(s_wizard_list);
-        button(s_wizard_list, "Done", COLOR_ACCENT, on_wizard_next, NULL);
+        build_character_grid(s_wizard_list, true);
+        button(s_wizard_list, "Done", COLOR_ACCENT, on_character_done, NULL);
     }
     /* The step swap deletes and rebuilds the list children; repaint
      * the whole page (opaque black bg included) so no card or panel
@@ -1627,10 +1813,11 @@ static void tick_wizard(void)
             char payload[96];
             snprintf(payload, sizeof(payload), "WIFI:S:%s;T:WPA;P:%s;;",
                      hs.ssid, hs.password);
-            if (strcmp(payload, s_wizard_qr_payload)) {
-                strlcpy(s_wizard_qr_payload, payload,
-                        sizeof(s_wizard_qr_payload));
-                lv_qrcode_update(s_wizard_qr, payload, strlen(payload));
+            if (!qr_paint(s_wizard_qr, payload, s_wizard_qr_payload,
+                          sizeof(s_wizard_qr_payload))) {
+                lv_obj_add_flag(s_wizard_qr, LV_OBJ_FLAG_HIDDEN);
+            } else if (s_wizard_qr) {
+                lv_obj_remove_flag(s_wizard_qr, LV_OBJ_FLAG_HIDDEN);
             }
         }
 #endif
@@ -1714,10 +1901,15 @@ static void tick_home(void)
     }
     set_text(s_home_sleep, sleep_name(muse_settings_sleep_s()));
 
-    int ch = muse_settings_character();
-    set_text(s_home_character, (ch >= 0 && ch < MUSE_PIXEL_CHARACTER_COUNT)
-                                   ? MUSE_PIXEL_CHARACTER_NAMES[ch]
-                                   : MUSE_PIXEL_CHARACTER_NAMES[0]);
+    int ch = muse_settings_character(); /* effective slot */
+    const char *ch_name = MUSE_PIXEL_CHARACTER_NAMES[0];
+    for (int i = 0; i < muse_pixel_character_card_count(); i++) {
+        if (muse_pixel_character_card_slot(i) == ch) {
+            ch_name = muse_pixel_character_card_name(i);
+            break;
+        }
+    }
+    set_text(s_home_character, ch_name);
 
     muse_power_t p = muse_state_power();
     char buf[96];

@@ -70,6 +70,15 @@ static const char *TAG = "muse_voice";
 #define ACK_WAIT_US (30LL * 1000000)            /* asleep, waiting for the VM to have a note */
 
 static QueueHandle_t s_queue;
+/* Audio init failed at boot (codec/I2S): the face stays usable and this
+ * task retries init for a while instead of parking in ERROR forever.
+ * Boot-time failure can be transient (heap contention with Wi-Fi/BLE
+ * bring-up, codec I2C NACK); a truly dead codec stops being retried
+ * after the cap so it does not churn I2S allocation forever. */
+static int s_audio_retries_left;
+static int64_t s_audio_retry_at_us;
+#define AUDIO_RETRY_MAX 12
+#define AUDIO_RETRY_MS 10000
 static volatile bool s_monitor;
 static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
@@ -783,10 +792,27 @@ static bool can_record(void)
     return true;
 }
 
+/* One degraded-mode retry; true once audio is back. */
+static bool audio_retry(void)
+{
+    if (muse_audio_available()) {
+        return true;
+    }
+    if (muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) == ESP_OK) {
+        ESP_LOGI(TAG, "audio recovered after boot failure");
+        muse_audio_selftest();
+        go_idle("");
+        return true;
+    }
+    return false;
+}
+
 static void voice_task(void *arg)
 {
     bool pending_down = false;
-    muse_audio_selftest();
+    if (muse_audio_available()) {
+        muse_audio_selftest();
+    }
     for (;;) {
         bool wake = false;
         if (!pending_down) {
@@ -819,6 +845,12 @@ static void voice_task(void *arg)
                  * Wi-Fi to send saved notes), so the CPU can stay asleep. */
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
+            }
+            if (!muse_audio_available() && s_audio_retries_left > 0 &&
+                esp_timer_get_time() >= s_audio_retry_at_us) {
+                s_audio_retries_left--;
+                s_audio_retry_at_us = esp_timer_get_time() + AUDIO_RETRY_MS * 1000LL;
+                audio_retry();
             }
             if (s_chirp) {
                 s_chirp = false;
@@ -860,6 +892,13 @@ static void voice_task(void *arg)
             continue;   /* a tap: it only woke Muse */
         }
         muse_wifi_power(MUSE_WIFI_FULL);
+        if (!muse_audio_available() && !audio_retry()) {
+            char why[96];
+            snprintf(why, sizeof(why), "Audio unavailable: %s",
+                     muse_audio_unavailable_reason());
+            go_idle(why);
+            continue;
+        }
         if (!can_record()) {
             pending_down = false;
             continue;
@@ -893,10 +932,24 @@ esp_err_t muse_voice_start(QueueHandle_t queue)
 {
     s_queue = queue;
     s_pre = heap_caps_malloc(PRE_CHUNKS * sizeof(pre_chunk_t), MUSE_BIG_CAPS);
-    if (!s_pre || muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) != ESP_OK) {
-        muse_state_set_mode(MUSE_MODE_ERROR);
-        muse_state_set_caption("AUDIO INIT FAILED");
+    if (!s_pre) {
+        /* No pre-roll ring: talk cannot work, but the face must. Same
+         * degradation as an audio failure, never a bare ERROR. */
+        ESP_LOGE(TAG, "no memory for pre-roll; continuing without voice");
+        muse_state_set_mode(MUSE_MODE_IDLE);
+        muse_state_set_caption("Audio unavailable: out of memory");
         return ESP_FAIL;
+    }
+    if (muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) != ESP_OK) {
+        /* Degrade, do not brick the main page: idle face, plain reason,
+         * characters/settings/setup/radio tiles all still reachable,
+         * and the voice task retries init (see audio_retry). */
+        ESP_LOGE(TAG, "audio init failed (%s); continuing without audio",
+                 muse_audio_unavailable_reason());
+        s_audio_retries_left = AUDIO_RETRY_MAX;
+        s_audio_retry_at_us = esp_timer_get_time() + AUDIO_RETRY_MS * 1000LL;
+        muse_state_set_mode(MUSE_MODE_IDLE);
+        muse_state_set_caption("Audio unavailable: %s", muse_audio_unavailable_reason());
     }
     /* Stack in PSRAM if there is any (this task never writes flash) to spare internal RAM for Wi-Fi/BLE. */
     if (xTaskCreatePinnedToCoreWithCaps(voice_task, "muse_voice", 6144, NULL, 6, NULL, MUSE_AUDIO_CORE,

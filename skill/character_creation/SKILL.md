@@ -254,7 +254,7 @@ with remaining defects stated plainly and the best candidate
 attached. Never present a known-defective preview as done, and never
 let a metric pass overrule a visible defect.
 
-## Phase 5 — the owner approval
+## Phase 5 — Owner approval
 
 Send the passed demo + one-line summary of what was verified and
 every flagged deviation needing his decision. the owner

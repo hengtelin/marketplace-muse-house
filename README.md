@@ -1,12 +1,14 @@
 # Muse gadget characters
 
-> **Known issue (2026-12-09): Wi-Fi setup hotspot.** On the current
-> firmware overlay, phones may fail to join the gadget's setup hotspot
-> ("unable to join network"). This is a known regression under
-> investigation. Workaround: put a `wifi.txt` file on the microSD card
-> root (line 1: your 2.4 GHz SSID, line 2: password), insert the card,
-> and reboot — Wi-Fi is imported at boot and the hotspot is not needed.
-> Character creation, gates, and firmware builds are unaffected.
+> **Status (2026-12-09, Step 0d):** Wi-Fi setup hotspot QR rendering
+> and phone join verified working on hardware, as is audio (an
+> out-of-memory audio failure was fixed by moving ~58 KB of static
+> buffers from internal RAM to PSRAM; the QR page now has an
+> SSID/password text fallback). Still pending: termination of the
+> "Joining…" step after credential submit (Step 1) — until that lands,
+> `wifi.txt` on the microSD card root (line 1: your 2.4 GHz SSID,
+> line 2: password; reboot to import) is the reliable Wi-Fi path.
+> Not yet batch-verified across multiple boards.
 
 Make your own animated character for the [Muse gadget](https://github.com/facebookincubator/muse-gadget-sdk) — an ESP32-S3 desk gadget with a 320×240 touch display — prove it with automated gates and an adversarial review loop, and build firmware with it as a selectable card.
 
@@ -27,6 +29,7 @@ This is a hobby project, licensed under the Apache License 2.0 (see `LICENSE`) �
 - `cycle/` — the 238.4 s idle-cycle template (dances, signs, songs, scenes) any character can be fitted into.
 - `samples/` — reference demo GIFs. (The initial GitHub import omits the sample GIFs and rest-preview PNGs; they are regenerable with the `engine/make_*.py` and `engine/render_generic.py` scripts.)
 - `characters/` — the contribution system: template, gate script, manifest. See `CONTRIBUTING.md` to add your character.
+- `firmware/sd-characters/` — SD-loaded characters: the `.mchar` v1 format spec, exporter, and reference parser. Drop a `.mchar` file in `/characters/` on the card, reboot, and it appears as an extra card (up to 8); double-tap a card to choose it. (The sample `sketchy_sd.mchar` binary is omitted from the GitHub import; regenerate it with the exporter.)
 - `firmware/` — integration guide, port script, SD setup how-to, and `firmware/sdk-overlay/`: the full set of SDK-side changes (character settings page, NVS character key, SD `token.txt`/`wifi.txt` import, Wi-Fi setup hotspot, first-boot wizard, internet radio + SD music, ES3C28P/FNK0104B board support) as an overlay tree against `facebookincubator/muse-gadget-sdk` (base commit in `firmware/sdk-overlay/BASE_COMMIT.txt`). The overlay is a modified subset of that Apache-2.0 SDK — see `NOTICE`. Copy it over your SDK checkout, or use it as the reference implementation.
 
 **No token is in this repo, ever.** Firmware builds tokenless; each person puts their own `token.txt` (and optionally `wifi.txt`) on their microSD card — see `firmware/SD-TOKEN-HOWTO.md`. Never commit `token.txt`/`wifi.txt` (they are gitignored) or a `.bin` with a burned-in token.

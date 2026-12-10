@@ -20,7 +20,7 @@ A complete submission contains:
 
 Worked example: Sketchy Mapupu — `engine/make_sketchy.py`,
 `engine/char_sketchy.c`, `engine/chars/sketchy/`,
-`cycle/char_sketchy_cycle.c`, and her approved demo GIF (regenerable with `engine/render_generic.py`; omitted from the initial GitHub import).
+`cycle/char_sketchy_cycle.c`, `samples/previews_sketchy_v29.gif`.
 Gathered into a submission folder with a brief and registry
 snippet, she passes `characters/check_character.py` 5/5.
 

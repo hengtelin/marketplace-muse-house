@@ -16,6 +16,7 @@
 
 #include "muse_settings.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -25,6 +26,7 @@
 #include "nvs_flash.h"
 
 #include "muse_link.h"
+#include "muse_sd_character.h"
 
 static const char *TAG = "muse_settings";
 
@@ -37,7 +39,10 @@ static struct {
     uint8_t mic_gain;
     uint8_t brightness;
     uint16_t sleep_s;
-    uint8_t character;      /* avatar: 0 Mapupu, 1 Mapupu Rig2, 2 Girl Rig2, 3 Ana Bear Rig2, 4 Sketchy Mapupu Rig2 */
+    int character;          /* effective slot: 0..4 built-ins, 16..23 SD this boot */
+    bool saved_sd_missing;
+    char saved_sd_id[MCHAR_ID_MAX + 1];
+    char saved_sd_name[MCHAR_DISPLAY_MAX + 1];
     bool wifi_on;
     bool ble_on;
     char ssid[MUSE_SSID_MAX + 1];
@@ -50,7 +55,7 @@ static struct {
     .speaker_on = true,
     .mic_gain = 30,
     .brightness = 100,
-    .sleep_s = 0,   /* the owner: screen always on (AUTO-SLEEP = Never) */
+    .sleep_s = 0,   /* The owner: screen always on (AUTO-SLEEP = Never) */
     .wifi_on = true,
     .host = DEFAULT_HOST,
 };
@@ -122,7 +127,8 @@ esp_err_t muse_settings_init(void)
     load_u8("mic_gain", &s.mic_gain);
     load_u8("bright", &s.brightness);
     nvs_get_u16(s_nvs, "sleep_s", &s.sleep_s);
-    load_u8("character", &s.character);
+    uint8_t character_key = 0;
+    load_u8("character", &character_key);
     if (nvs_get_u8(s_nvs, "wifi_on", &b) == ESP_OK) {
         s.wifi_on = b;
     }
@@ -138,8 +144,38 @@ esp_err_t muse_settings_init(void)
     s.volume = clampi(s.volume, 0, 100);
     s.mic_gain = clampi(s.mic_gain, 0, MUSE_MIC_GAIN_MAX);
     s.brightness = clampi(s.brightness, 10, 100);
-    if (s.character > 4) {
-        s.character = 0;
+    /* Character selection record (see muse_sd_character.h): the SD
+     * registry was published during the boot SD scan, before this
+     * init, so resolution by ID can happen here. */
+    {
+        char record[MUSE_SD_RECORD_MAX];
+        record[0] = '\0';
+        load_str("char_sd", record, sizeof(record));
+        bool has_record = record[0] != '\0';
+        bool parsed = has_record && muse_sd_record_parse(
+            record, s.saved_sd_id, sizeof(s.saved_sd_id),
+            s.saved_sd_name, sizeof(s.saved_sd_name));
+        if (has_record && !parsed) {
+            /* Malformed record: drop it, fall back to the numeric key. */
+            nvs_erase_key(s_nvs, "char_sd");
+            nvs_commit(s_nvs);
+            s.saved_sd_id[0] = s.saved_sd_name[0] = '\0';
+            has_record = false;
+        }
+        muse_character_resolution_t r = muse_character_reconcile(
+            character_key, has_record,
+            parsed ? muse_sd_character_slot_for_id(s.saved_sd_id) : -1);
+        s.character = r.effective_slot;
+        s.saved_sd_missing = r.saved_sd_missing;
+        if (r.clear_sd_record) {
+            nvs_erase_key(s_nvs, "char_sd");
+            nvs_commit(s_nvs);
+            s.saved_sd_id[0] = s.saved_sd_name[0] = '\0';
+            s.saved_sd_missing = false;
+        }
+        if (!has_record) {
+            s.saved_sd_id[0] = s.saved_sd_name[0] = '\0';
+        }
     }
     ESP_LOGI(TAG, "vol %d%s, mic %d dB, bright %d, sleep %ds, wifi %s (%s), ble %s, muse %s",
              s.volume, s.speaker_on ? "" : " (speaker off)", s.mic_gain, s.brightness, s.sleep_s, s.wifi_on ? "on" : "off",
@@ -158,6 +194,9 @@ int muse_settings_mic_gain(void) { return s.mic_gain; }
 int muse_settings_brightness(void) { return s.brightness; }
 int muse_settings_sleep_s(void) { return s.sleep_s; }
 int muse_settings_character(void) { return s.character; }
+bool muse_settings_saved_sd_missing(void) { return s.saved_sd_missing; }
+const char *muse_settings_saved_sd_name(void) { return s.saved_sd_name; }
+const char *muse_settings_saved_sd_id(void) { return s.saved_sd_id; }
 bool muse_settings_wifi_on(void) { return s.wifi_on; }
 bool muse_settings_ble_on(void) { return s.ble_on; }
 
@@ -235,8 +274,30 @@ void muse_settings_set_sleep_s(int secs)
 
 void muse_settings_set_character(int idx)
 {
-    s.character = clampi(idx, 0, 4);
-    save_u8("character", s.character);
+    /* Built-in choice: numeric key + SD record cleared in ONE commit,
+     * so the SD selection cannot resurrect (incl. after a downgrade). */
+    s.character = clampi(idx, 0, MUSE_CHARACTER_BUILTIN_COUNT - 1);
+    s.saved_sd_missing = false;
+    s.saved_sd_id[0] = s.saved_sd_name[0] = '\0';
+    nvs_set_u8(s_nvs, "character", (uint8_t)s.character);
+    nvs_erase_key(s_nvs, "char_sd");
+    nvs_commit(s_nvs);
+    notify(MUSE_SETTING_CHARACTER);
+}
+
+void muse_settings_set_sd_character(const char *id, const char *display_name)
+{
+    char record[MUSE_SD_RECORD_MAX];
+    if (!muse_sd_record_format(id, display_name, record, sizeof(record))) {
+        return;
+    }
+    snprintf(s.saved_sd_id, sizeof(s.saved_sd_id), "%s", id);
+    snprintf(s.saved_sd_name, sizeof(s.saved_sd_name), "%s", display_name);
+    s.saved_sd_missing = muse_sd_character_slot_for_id(id) < 0;
+    s.character = s.saved_sd_missing ? 0 : muse_sd_character_slot_for_id(id);
+    nvs_set_u8(s_nvs, "character", MUSE_CHARACTER_SD_SENTINEL);
+    nvs_set_str(s_nvs, "char_sd", record);
+    nvs_commit(s_nvs);
     notify(MUSE_SETTING_CHARACTER);
 }
 

@@ -58,7 +58,10 @@ bool muse_settings_speaker_on(void);    /* off: replies are shown, not played */
 int muse_settings_mic_gain(void);       /* dB, 0..MUSE_MIC_GAIN_MAX */
 int muse_settings_brightness(void);     /* 10..100 */
 int muse_settings_sleep_s(void);        /* 0 = never */
-int muse_settings_character(void);      /* 0 Mapupu, 1 Mapupu Rig2, 2 Girl Rig2, 3 Ana Bear Rig2, 4 Sketchy Mapupu Rig2 */
+int muse_settings_character(void);      /* effective slot: 0..4 built-ins, 16..23 SD (boot-local); Mapupu if saved SD missing */
+bool muse_settings_saved_sd_missing(void); /* saved SD character absent/invalid this boot */
+const char *muse_settings_saved_sd_name(void); /* persisted display name, "" if none */
+const char *muse_settings_saved_sd_id(void);   /* persisted id, "" if none */
 bool muse_settings_wifi_on(void);
 bool muse_settings_ble_on(void);
 
@@ -73,7 +76,10 @@ void muse_settings_set_speaker_on(bool on);
 void muse_settings_set_mic_gain(int db);
 void muse_settings_set_brightness(int pct);
 void muse_settings_set_sleep_s(int secs);
-void muse_settings_set_character(int idx);
+void muse_settings_set_character(int idx); /* built-in 0..4; clears any SD record, same commit */
+void muse_settings_set_sd_character(const char *id, const char *display_name);
+/* No clear-selection API: unpair/reset keep the character choice;
+ * only erase-flash or choosing a built-in clears an SD record. */
 void muse_settings_set_wifi_on(bool on);
 void muse_settings_set_ble_on(bool on);
 /* A network name is remembered first among the saved ones and joined now;

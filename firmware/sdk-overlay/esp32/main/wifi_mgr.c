@@ -47,22 +47,7 @@ static SemaphoreHandle_t s_scan_mutex = NULL;
 static SemaphoreHandle_t s_cache_mutex = NULL;
 static esp_netif_t *s_sta_netif;
 static esp_netif_t *s_ap_netif;
-/* True from just before the soft-AP comes up until it goes down.
- * While set, the STA must not scan, join, or auto-reconnect: one
- * radio, so every STA scan/connect hops off the AP channel and a
- * phone trying to associate sees an AP that keeps vanishing --
- * iOS reports "Unable to join" (2026-12-09: credentials saved by
- * a hung join persisted in NVS, so on the next boot the keeper
- * retried the failing home network in a 20 s join / 5-15 s
- * backoff loop underneath the setup hotspot, which had joined
- * fine before any credentials were saved). The hotspot join path
- * takes the AP down first, which clears this and lets the keeper
- * join. Atomic: read from the event handler and timer callbacks. */
-static atomic_bool s_ap_active = ATOMIC_VAR_INIT(false);
-/* The hotspot's own one-shot network-list scan is the single
- * exception to the no-scan-under-AP rule, and only while no phone
- * is associated (wifi_hotspot.c checks the station count). */
-static atomic_bool s_ap_scan_allowed = ATOMIC_VAR_INIT(false);
+static bool s_ap_active = false;
 static bool s_inited = false;
 static bool s_connecting = false;        // true during initial wifi_mgr_connect() call
 // The network wifi_mgr_connect() is joining, for status screens.
@@ -107,10 +92,6 @@ static bool channel_hint_valid(uint8_t channel) {
 }
 
 static void reconnect_timer_cb(TimerHandle_t t) {
-    if (atomic_load(&s_ap_active)) {
-        ESP_LOGI(TAG, "reconnect suppressed: setup hotspot AP is up");
-        return;
-    }
     ESP_LOGI(TAG, "reconnect attempt (post-association)");
     atomic_store(&s_sta_idle, false);
     esp_wifi_connect();
@@ -193,14 +174,7 @@ static void event_handler(void *arg, esp_event_base_t base,
         ESP_LOGW(TAG, "disconnected reason=%u", event ? event->reason : 0u);
 
         bool floor_dropped = event && drop_rssi_floor(event->reason);
-        if (atomic_load(&s_ap_active)) {
-            /* The hotspot owns the radio (see s_ap_active). Fail any
-             * in-flight connect at once instead of retrying it
-             * underneath the AP; the keeper retries once the
-             * hotspot is off (or down for its own join). */
-            if (s_connecting) xEventGroupSetBits(s_events, BIT_FAIL);
-            ESP_LOGI(TAG, "STA retry/reconnect suppressed: hotspot AP up");
-        } else if (s_connecting) {
+        if (s_connecting) {
             // Initial connect: retry up to MAX_INITIAL_RETRY, then fail.
             // Dropping the RSSI floor starts a fresh scan, not a retry.
             if (floor_dropped) {
@@ -218,34 +192,6 @@ static void event_handler(void *arg, esp_event_base_t base,
             // Post-association drop. Reconnect forever with exponential backoff.
             ESP_LOGW(TAG, "wifi disconnected post-association, scheduling reconnect");
             schedule_reconnect();
-        }
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
-        const wifi_event_ap_staconnected_t *ev =
-            (const wifi_event_ap_staconnected_t *)data;
-        if (ev) {
-            ESP_LOGI(TAG, "hotspot station connected mac=%02x:%02x:%02x:%02x:%02x:%02x aid=%u",
-                     ev->mac[0], ev->mac[1], ev->mac[2], ev->mac[3],
-                     ev->mac[4], ev->mac[5], ev->aid);
-        }
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STADISCONNECTED) {
-        const wifi_event_ap_stadisconnected_t *ev =
-            (const wifi_event_ap_stadisconnected_t *)data;
-        if (ev) {
-            ESP_LOGW(TAG, "hotspot station disconnected mac=%02x:%02x:%02x:%02x:%02x:%02x aid=%u reason=%u",
-                     ev->mac[0], ev->mac[1], ev->mac[2], ev->mac[3],
-                     ev->mac[4], ev->mac[5], ev->aid, ev->reason);
-        }
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_START) {
-        ESP_LOGI(TAG, "hotspot AP_START");
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STOP) {
-        ESP_LOGI(TAG, "hotspot AP_STOP");
-    } else if (base == IP_EVENT && id == IP_EVENT_ASSIGNED_IP_TO_CLIENT) {
-        const ip_event_assigned_ip_to_client_t *ev =
-            (const ip_event_assigned_ip_to_client_t *)data;
-        if (ev) {
-            ESP_LOGI(TAG, "hotspot DHCP lease ip=" IPSTR " mac=%02x:%02x:%02x:%02x:%02x:%02x",
-                     IP2STR(&ev->ip), ev->mac[0], ev->mac[1], ev->mac[2],
-                     ev->mac[3], ev->mac[4], ev->mac[5]);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ev = (ip_event_got_ip_t *)data;
@@ -275,8 +221,6 @@ void wifi_mgr_init(void) {
         WIFI_EVENT, ESP_EVENT_ANY_ID, &event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(
         IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(
-        IP_EVENT, IP_EVENT_ASSIGNED_IP_TO_CLIENT, &event_handler, NULL, NULL));
 
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
@@ -303,12 +247,6 @@ void wifi_mgr_init(void) {
 
 bool wifi_mgr_connect(const char *ssid, const char *password, int timeout_ms) {
     if (!s_inited) wifi_mgr_init();
-    if (atomic_load(&s_ap_active)) {
-        /* See s_ap_active: a STA join under the setup AP makes the
-         * hotspot unjoinable. Callers retry after the hotspot. */
-        ESP_LOGW(TAG, "join %s refused: setup hotspot AP is up", ssid);
-        return false;
-    }
 
     TickType_t started = xTaskGetTickCount();
     TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms);
@@ -343,13 +281,6 @@ bool wifi_mgr_connect(const char *ssid, const char *password, int timeout_ms) {
     }
     wc.sta.threshold.authmode = WIFI_AUTH_OPEN;
     wc.sta.pmf_cfg.capable = true;
-    /* WPA3-SAE: say BOTH explicitly. A zeroed config leaves
-     * sae_pwe_h2e UNSPECIFIED; APs that require hash-to-element
-     * (WPA3-only / transition with H2E) can reject hunt-and-peck,
-     * which would fail a scan-listed network deterministically.
-     * PMF capable (not required) is what WPA2/WPA3 transition APs
-     * expect from a station that also joins WPA2-only networks. */
-    wc.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
 #if CONFIG_MUSE_ENABLED
     // Beacons between wakes in max modem sleep (Muse asleep on battery):
     // about 1 s at the usual 102.4 ms interval, a third of the wakes of the
@@ -396,12 +327,9 @@ bool wifi_mgr_connect(const char *ssid, const char *password, int timeout_ms) {
         esp_wifi_get_channel(&primary, &second);
         ESP_LOGI(TAG,
                  "join attempt ssid=%s mode=%d radio_ch=%u target_ch=%u "
-                 "bssid_cached=%d channel_hint=%d timeout_ms=%d "
-                 "auth_threshold=%d pmf_capable=%d sae_pwe=%d",
+                 "bssid_cached=%d channel_hint=%d timeout_ms=%d",
                  ssid, (int)mode, primary, wc.sta.channel, have_bssid,
-                 have_channel_hint, timeout_ms,
-                 (int)wc.sta.threshold.authmode, wc.sta.pmf_cfg.capable,
-                 (int)wc.sta.sae_pwe_h2e);
+                 have_channel_hint, timeout_ms);
     }
     if (have_bssid || have_channel_hint) {
         wc.sta.scan_method = WIFI_FAST_SCAN;
@@ -411,83 +339,56 @@ bool wifi_mgr_connect(const char *ssid, const char *password, int timeout_ms) {
         wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     }
 
-    /* Attempt 0 as configured above (possibly BSSID/channel
-     * pinned from the scan cache). A pinned attempt that fails
-     * fast -- that BSSID is a mesh node that rejects us, its
-     * channel moved, its security differs from its siblings --
-     * retries once unpinned, all-channel by signal, inside the
-     * same timeout budget, instead of waiting for the keeper's
-     * next backoff round to rediscover the network. */
-    for (int attempt = 0; attempt < 2 && !connected; attempt++) {
-        if (attempt == 1) {
-            TickType_t elapsed = xTaskGetTickCount() - started;
-            if (elapsed + pdMS_TO_TICKS(3000) >= timeout_ticks) break;
-            ESP_LOGI(TAG,
-                     "join attempt ssid=%s pinned attempt failed "
-                     "disconnect_reason=%u; retrying unpinned "
-                     "all-channel",
-                     ssid, s_last_disconnect_reason);
-            wc.sta.bssid_set = false;
-            memset(wc.sta.bssid, 0, sizeof(wc.sta.bssid));
-            wc.sta.channel = 0;
-            wc.sta.threshold.rssi = 0;
-            wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-            wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-            s_bssid_cache_count = 0;
-        }
-        // Let a join in progress (or a connection) wind down first; with none,
-        // that would only cost half a second of every rejoin.
-        if (!atomic_load(&s_sta_idle)) {
-            esp_wifi_disconnect();
-            vTaskDelay(pdMS_TO_TICKS(500));
-        }
-
-        s_retry = 0;
-        s_last_disconnect_reason = 0;
-        s_connecting = true;
-        portENTER_CRITICAL(&s_join_lock);
-        strlcpy(s_join_ssid, ssid, sizeof(s_join_ssid));
-        portEXIT_CRITICAL(&s_join_lock);
-        s_reconnect_backoff_ms = RECONNECT_BACKOFF_MIN_MS;
-        xEventGroupClearBits(s_events, BIT_CONNECTED | BIT_FAIL | BIT_GOT_IP);
-
-        // esp_wifi_set_config returns ESP_ERR_WIFI_STATE while the STA is still
-        // tearing down a prior association; poll briefly instead of failing the
-        // connect (which would surface as a misleading wifi_failed).
-        esp_err_t err = ESP_OK;
-        for (int i = 0; i < 30; i++) {  // ~1.5s budget @ 50ms
-            err = esp_wifi_set_config(WIFI_IF_STA, &wc);
-            if (err != ESP_ERR_WIFI_STATE) break;
-            vTaskDelay(pdMS_TO_TICKS(50));
-        }
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "wifi set_config failed: %s", esp_err_to_name(err));
-            break;
-        }
-        atomic_store(&s_sta_idle, false);
-        err = esp_wifi_connect();
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "wifi connect start failed: %s", esp_err_to_name(err));
-            break;
-        }
-
-        TickType_t elapsed = xTaskGetTickCount() - started;
-        TickType_t remaining = elapsed < timeout_ticks
-                               ? timeout_ticks - elapsed : 0;
-        EventBits_t bits = xEventGroupWaitBits(
-            s_events, BIT_GOT_IP | BIT_FAIL,
-            pdFALSE, pdFALSE, remaining);
-        connected = (bits & BIT_GOT_IP) != 0;
-        if (!connected && attempt == 0 && !have_bssid && !have_channel_hint) {
-            break;   /* already unpinned: nothing different to retry */
-        }
+    // Let a join in progress (or a connection) wind down first; with none,
+    // that would only cost half a second of every rejoin.
+    if (!atomic_load(&s_sta_idle)) {
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
+
+    s_retry = 0;
+    s_last_disconnect_reason = 0;
+    s_connecting = true;
+    portENTER_CRITICAL(&s_join_lock);
+    strlcpy(s_join_ssid, ssid, sizeof(s_join_ssid));
+    portEXIT_CRITICAL(&s_join_lock);
+    s_reconnect_backoff_ms = RECONNECT_BACKOFF_MIN_MS;
+    xEventGroupClearBits(s_events, BIT_CONNECTED | BIT_FAIL | BIT_GOT_IP);
+
+    // esp_wifi_set_config returns ESP_ERR_WIFI_STATE while the STA is still
+    // tearing down a prior association; poll briefly instead of failing the
+    // connect (which would surface as a misleading wifi_failed).
+    esp_err_t err = ESP_OK;
+    for (int i = 0; i < 30; i++) {  // ~1.5s budget @ 50ms
+        err = esp_wifi_set_config(WIFI_IF_STA, &wc);
+        if (err != ESP_ERR_WIFI_STATE) break;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "wifi set_config failed: %s", esp_err_to_name(err));
+        goto done;
+    }
+    atomic_store(&s_sta_idle, false);
+    err = esp_wifi_connect();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "wifi connect start failed: %s", esp_err_to_name(err));
+        goto done;
+    }
+
+    TickType_t elapsed = xTaskGetTickCount() - started;
+    TickType_t remaining = elapsed < timeout_ticks
+                           ? timeout_ticks - elapsed : 0;
+    EventBits_t bits = xEventGroupWaitBits(
+        s_events, BIT_GOT_IP | BIT_FAIL,
+        pdFALSE, pdFALSE, remaining);
+    connected = (bits & BIT_GOT_IP) != 0;
     if (!connected && have_bssid) {
         // Cached BSSID didn't work — invalidate so next attempt does a full
         // scan (AP may have changed channel or gone away).
         s_bssid_cache_count = 0;
     }
 
+done:
     ESP_LOGI(TAG, "join attempt ssid=%s result=%s disconnect_reason=%u "
                   "elapsed_ms=%u",
              ssid, connected ? "connected" : "failed",
@@ -554,10 +455,6 @@ esp_netif_t *wifi_mgr_get_netif(void) {
 int wifi_mgr_scan(wifi_scan_entry_t *out, int max_entries, uint8_t channel,
                   const char *target_ssid) {
     if (!s_inited || !out || max_entries <= 0) return 0;
-    if (atomic_load(&s_ap_active) && !atomic_load(&s_ap_scan_allowed)) {
-        ESP_LOGI(TAG, "scan refused: setup hotspot AP is up");
-        return -1;
-    }
 
     // The driver refuses to scan while a join is winding down
     // (wifi_mgr_disconnect() during a reconnect attempt); give it a moment.
@@ -748,7 +645,7 @@ int wifi_mgr_scan_and_merge_cache(void) {
 
 bool wifi_mgr_ap_start(const char *ssid, const char *password) {
     if (!s_inited) wifi_mgr_init();
-    if (atomic_load(&s_ap_active)) return true;
+    if (s_ap_active) return true;
     if (!s_ap_netif) {
         s_ap_netif = esp_netif_create_default_wifi_ap();
         if (!s_ap_netif) {
@@ -756,17 +653,6 @@ bool wifi_mgr_ap_start(const char *ssid, const char *password) {
             return false;
         }
     }
-    /* Quiesce the STA before the AP comes up (see s_ap_active):
-     * stop auto-reconnect, abort any scan/join in flight, and mark
-     * the AP active first so the disconnect event it provokes
-     * cannot schedule a retry underneath the AP. A saved network
-     * that cannot join must never share the radio with the setup
-     * hotspot -- that is what made the hotspot unjoinable. */
-    atomic_store(&s_ap_active, true);
-    s_keep_connected = false;
-    if (s_reconnect_timer) xTimerStop(s_reconnect_timer, 0);
-    esp_wifi_scan_stop();
-    esp_wifi_disconnect();
     wifi_config_t wc = {0};
     strncpy((char *)wc.ap.ssid, ssid, sizeof(wc.ap.ssid) - 1);
     wc.ap.ssid_len = strlen((char *)wc.ap.ssid);
@@ -779,55 +665,22 @@ bool wifi_mgr_ap_start(const char *ssid, const char *password) {
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_AP, &wc);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "AP start failed: %s", esp_err_to_name(err));
-        atomic_store(&s_ap_active, false);
         esp_wifi_set_mode(WIFI_MODE_STA);
         return false;
     }
-    /* Read back what the driver actually runs and compare with
-     * what the QR code/screen show (never log the password): a
-     * mismatch here is exactly iOS "Unable to join". */
-    wifi_config_t running = {0};
-    bool readback_ok = esp_wifi_get_config(WIFI_IF_AP, &running) == ESP_OK;
-    bool ssid_match = readback_ok &&
-        strcmp((const char *)running.ap.ssid, ssid) == 0;
-    bool password_match = readback_ok &&
-        strcmp((const char *)running.ap.password, password) == 0;
-    uint8_t primary = 0;
-    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
-    esp_wifi_get_channel(&primary, &second);
-    ESP_LOGI(TAG,
-             "setup hotspot up: %s channel=%u radio_ch=%u authmode=%d "
-             "max_conn=%u pmf_capable=%d ssid_match=%d password_match=%d "
-             "mode=APSTA sta_quiesced=1",
-             ssid, wc.ap.channel, primary, (int)wc.ap.authmode,
-             wc.ap.max_connection, wc.ap.pmf_cfg.capable,
-             ssid_match, password_match);
-    if (!ssid_match || !password_match) {
-        ESP_LOGE(TAG, "AP config readback mismatch; QR would not join");
-    }
+    s_ap_active = true;
+    ESP_LOGI(TAG, "setup hotspot up: %s channel=%u mode=APSTA", ssid,
+             wc.ap.channel);
     return true;
 }
 
 void wifi_mgr_ap_stop(void) {
-    if (!atomic_load(&s_ap_active)) return;
-    atomic_store(&s_ap_active, false);
+    if (!s_ap_active) return;
+    s_ap_active = false;
     esp_wifi_set_mode(WIFI_MODE_STA);
     ESP_LOGI(TAG, "setup hotspot AP down; mode=STA");
 }
 
-int wifi_mgr_ap_station_count(void) {
-    if (!atomic_load(&s_ap_active)) return 0;
-    wifi_sta_list_t list = {0};
-    if (esp_wifi_ap_get_sta_list(&list) != ESP_OK) return 0;
-    return list.num;
-}
-
-/* Hotspot worker only: allow its one-shot list scan under the AP
- * (it checks the station count first). */
-void wifi_mgr_ap_scan_allow(bool allow) {
-    atomic_store(&s_ap_scan_allowed, allow);
-}
-
 bool wifi_mgr_ap_active(void) {
-    return atomic_load(&s_ap_active);
+    return s_ap_active;
 }

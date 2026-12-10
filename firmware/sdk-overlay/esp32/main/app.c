@@ -74,6 +74,7 @@
 #endif
 #if CONFIG_MUSE_ENABLED
 #include "muse_glue.h"
+#include "muse_settings.h"
 // Muse joins Wi-Fi from its own settings, before or without pairing.
 #define WIFI_WITHOUT_PAIRING 1
 #else
@@ -459,14 +460,6 @@ static app_wifi_join_t join_saved_networks(int timeout_ms, join_mode_t mode,
     int n = -1;
     uint8_t channel = 0;
     joined[0] = '\0';
-    if (wifi_mgr_ap_active()) {
-        /* Setup hotspot owns the radio; scanning/joining under its
-         * AP makes the hotspot unjoinable. Retry after it. */
-        ESP_LOGI(TAG, "saved-network join deferred: setup hotspot AP up");
-        free(list);
-        free(seen);
-        return APP_WIFI_BUSY;
-    }
     if (!list || !seen) {
         ESP_LOGW(TAG, "no memory to join wifi");
         goto done;
@@ -590,6 +583,13 @@ static bool clear_setup_credentials(void) {
     s_vm_auth_refusals = 0;
     bool cleared = config_clear_setup();
     if (cleared) {
+        /* Character selection deliberately NOT cleared here: this
+         * funnel serves BLE/server unpair, the Settings reset, and
+         * the long-press reset, and unpair must not forget the
+         * character. Selection is a device-level preference like
+         * wifi_setup_done (also untouched by this funnel); only
+         * erase-flash or explicitly choosing a built-in clears a
+         * saved SD selection. */
         identity_clear_imported_sdk_token();
         link_pairing_set_sdk_token(identity_sdk_token());
         vm_api_set_sdk_token(identity_sdk_token());
@@ -2515,6 +2515,9 @@ void app_run(void) {
      * before identity/pairing read them. The files stay on the card;
      * re-import is a no-op, a changed file overwrites. A compiled-in
      * token still wins over the imported fallback. */
+    /* Also scans /characters/ *.mchar and publishes the SD character
+     * registry; must stay before muse_glue_storage_ready() signals
+     * the UI task (settings init resolves the saved character by ID). */
     sd_setup_import_from_sd();
 
     identity_init();

@@ -30,7 +30,8 @@ skippable:
    (including the Wi-Fi step) anytime.
 3. **Pick your character** — Mapupu, Chubby Mapupu, Little Girl,
    Ana Bear, or Sketchy Mapupu (scroll down in the grid for the last
-   one). Tap a card, then Done. Change it anytime in
+   one). Double-tap a card to choose it (single tap only
+   highlights; Done also works). Change it anytime in
    Settings → Character.
 
 Re-run the guide anytime from Settings → Setup guide.
@@ -80,4 +81,44 @@ Settings → Muse → Reset pairing forgets Wi-Fi, the app pairing, and
 the SD-imported token, and restarts into the setup guide. If
 `token.txt`/`wifi.txt` are still on the card, they re-import on that
 boot. Unpairing from the app keeps the imported token, so re-pairing
-does not need the card again.
+does not need the card again. **Your character choice survives
+unpairing and resetting** (it is a device preference, like the
+"Wi-Fi setup done" marker, which reset also leaves alone — so after
+a reset the guide's Wi-Fi step stays skipped; re-run the guide
+anytime from Settings → Setup guide). Only erasing the flash
+completely, or explicitly choosing a built-in character, forgets a
+saved extra (SD) character.
+
+## Extra characters from the card (/characters/, optional)
+
+You can add your own characters without new firmware:
+
+1. Get a `.mchar` character file (someone can export one for you;
+   the sample is `sketchy_sd.mchar`, "Sketchy Mapupu (SD)" — the
+   plain built-in names like `sketchy` are reserved and will be
+   skipped).
+2. Copy it into a **`characters`** folder on the microSD card, as
+   `/characters/<id>.mchar`. The filename must match the character's
+   id inside the file — if it doesn't, the file is skipped and
+   Settings → Character says why.
+3. Reboot with the card in. The character appears as an extra card
+   after the five built-ins in Settings → Character (and in the
+   setup guide). **Double-tap a card to choose it** — a single tap
+   only highlights it, and the Done button works too (Done chooses
+   the highlighted card; Done with nothing highlighted just keeps
+   your current character and changes nothing). Scrolling the grid
+   cancels a half-finished double-tap but keeps the highlight, so
+   you can highlight, scroll down, and tap Done. This is true
+   for the built-in characters as well.
+4. Up to 8 extra characters load. Only the first 64 entries in the
+   folder are looked at (in the order the card lists them, which
+   is not filename order; the candidates found are then sorted by
+   filename), so keep the folder small. Each file can be up to
+   64 KiB. A broken file is skipped with a note; it never blocks
+   boot.
+5. If your chosen character's card is missing or its file breaks,
+   the gadget shows Mapupu and Settings → Character names the
+   missing character. Put the card back and reboot and your
+   character returns. Choosing a built-in character forgets the
+   saved extra character; unpairing/resetting does not (see
+   Resetting above).

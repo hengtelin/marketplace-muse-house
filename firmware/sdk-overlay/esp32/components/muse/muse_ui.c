@@ -131,6 +131,8 @@ static uint16_t *s_image_buf;
 static lv_area_t s_image_area;
 static bool s_image_dirty;
 static bool s_ready;
+static bool s_display_up;
+static lv_obj_t *s_boot_lbl;
 
 static float s_level;
 static int s_shown_state = -1;
@@ -1588,7 +1590,7 @@ static void frame_tick(lv_timer_t *timer)
     update_status(mode, now);
 }
 
-esp_err_t muse_ui_start(void)
+esp_err_t muse_ui_display_start(void)
 {
     s_w = muse_board->width;
     s_h = muse_board->height;
@@ -1626,9 +1628,55 @@ esp_err_t muse_ui_start(void)
         ESP_LOGE(TAG, "display init failed");
         return ESP_FAIL;
     }
+    s_display_up = true;
 
+    /* Boot splash + backlight NOW, before any other init stage runs.
+     * The backlight otherwise stays at duty 0 until the first frame
+     * tick applies the saved brightness, so any hang/crash/OOM before
+     * that tick is a featureless black screen (Step 0c on hardware).
+     * With the splash up, a stuck stage is visible on screen and the
+     * serial stage lines name it. */
+    muse_board->display_lock(-1);
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    s_boot_lbl = lv_label_create(scr);
+    lv_label_set_text(s_boot_lbl, "WAKING UP...");
+    lv_obj_set_style_text_color(s_boot_lbl, lv_color_white(), 0);
+    lv_obj_set_style_text_font(s_boot_lbl, &lv_font_montserrat_14, 0);
+    lv_obj_center(s_boot_lbl);
+    muse_board->display_unlock();
+    apply_brightness(muse_settings_brightness());
+    ESP_LOGI(TAG, "display up: %dx%d, boot splash shown", s_w, s_h);
+    return ESP_OK;
+}
+
+void muse_ui_boot_status(const char *text)
+{
+    if (!s_display_up || s_ready || !s_boot_lbl) {
+        return;
+    }
+    if (!muse_board->display_lock(200)) {
+        ESP_LOGW(TAG, "boot status: display lock timeout");
+        return;
+    }
+    lv_label_set_text(s_boot_lbl, text);
+    lv_obj_center(s_boot_lbl);
+    muse_board->display_unlock();
+}
+
+esp_err_t muse_ui_build(void)
+{
+    if (!s_display_up) {
+        ESP_LOGE(TAG, "UI build before display start");
+        return ESP_FAIL;
+    }
     s_image_mutex = xSemaphoreCreateMutex();
     muse_board->display_lock(-1);
+    if (s_boot_lbl) {
+        lv_obj_delete(s_boot_lbl);
+        s_boot_lbl = NULL;
+    }
     build_screen();
     if (s_settings) {
         muse_settings_ui_build(s_settings);
@@ -1649,6 +1697,12 @@ esp_err_t muse_ui_start(void)
 
     ESP_LOGI(TAG, "UI up: %dx%d, %d px Muse, %d ms frames", s_w, s_h, s_canvas_px, muse_board->frame_ms);
     return ESP_OK;
+}
+
+esp_err_t muse_ui_start(void)
+{
+    esp_err_t err = muse_ui_display_start();
+    return err == ESP_OK ? muse_ui_build() : err;
 }
 
 void muse_ui_show_face(void)
