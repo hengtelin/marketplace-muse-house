@@ -4,7 +4,10 @@ Anyone can add a character. A character is mostly data, so a
 contribution is one folder plus a pull request; merging it adds a
 card to the next firmware build. Characters can also be loaded from
 the microSD card at runtime (see "SD-loaded characters" below) — no
-rebuild needed to try one on a board.
+rebuild needed to try one on a board. For all deployment options
+(microSD `.mchar` with the prebuilt firmware — the easiest — vs.
+contributing here vs. building firmware yourself), see
+[`docs/DEPLOY-CUSTOM-CHARACTERS.md`](docs/DEPLOY-CUSTOM-CHARACTERS.md).
 
 **If you are a contributor's Muse:** follow
 `skill/character_creation/SKILL.md` end to end. This file is the

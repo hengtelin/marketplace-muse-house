@@ -65,6 +65,11 @@ This repository is the Marketplace House project home:
 Status: Step 1 built 2026-12-10, hardware verification pending; see
 the status note at the top.
 
+**Deploying a customized character?** There are three ways —
+easiest is the prebuilt firmware plus a `.mchar` file on the
+microSD card, no build needed. Decision table and step-by-step for
+all three: [`docs/DEPLOY-CUSTOM-CHARACTERS.md`](docs/DEPLOY-CUSTOM-CHARACTERS.md).
+
 ## Make your own character
 
 Make your own animated character for the [Muse gadget](https://github.com/facebookincubator/muse-gadget-sdk) — an ESP32-S3 desk gadget with a 320×240 touch display — prove it with automated gates and an adversarial review loop, and build firmware with it as a selectable card.
