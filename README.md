@@ -1,14 +1,71 @@
-# Muse gadget characters
+# Marketplace House
 
-> **Status (2026-12-09, Step 0d):** Wi-Fi setup hotspot QR rendering
-> and phone join verified working on hardware, as is audio (an
-> out-of-memory audio failure was fixed by moving ~58 KB of static
-> buffers from internal RAM to PSRAM; the QR page now has an
-> SSID/password text fallback). Still pending: termination of the
-> "Joining…" step after credential submit (Step 1) — until that lands,
-> `wifi.txt` on the microSD card root (line 1: your 2.4 GHz SSID,
-> line 2: password; reboot to import) is the reliable Wi-Fi path.
-> Not yet batch-verified across multiple boards.
+> **Status (2026-12-10, Step 1):** Step 0d (hotspot QR rendering and
+> phone join, audio heap fix, QR text fallback) was verified on
+> hardware on 2026-12-09. Step 1 adds "Joining…" termination — a
+> submit-armed ~40 s deadline with on-screen countdown, failure
+> reason, and same-name/password hotspot return, plus a keeper gate
+> so saved-but-wrong credentials are not retried under the retry
+> AP — and optional SDK-token entry on the setup-hotspot page
+> (token-only submit included; `token.txt` still works). Step 1 is
+> built and host-gated; hardware verification is still pending, and
+> it is not yet batch-verified across multiple boards. `wifi.txt` on
+> the microSD card root (line 1: your 2.4 GHz SSID, line 2:
+> password; reboot to import) remains an alternative Wi-Fi path.
+
+## What is Marketplace House?
+
+Marketplace House is a [Muse gadget](https://github.com/facebookincubator/muse-gadget-sdk)
+built into a 3D-printed Marketplace house, made for the Marketplace team.
+It puts an animated character on your desk that you can talk to: press
+the button, ask Muse something, and get a reply on screen. Wider
+production as swag for Marketplace members is being explored — that is
+an exploration, not a decided production plan.
+
+The gadget is an ESP32-S3 desk device (FNK0104B / ES3C28P board; see
+[`HARDWARE.md`](HARDWARE.md)) with a 320×240 touch display. Beyond the
+animated character it includes:
+
+- **Push-to-talk to Muse** — hold/press BOOT, speak, read the reply.
+- **Internet radio** — built-in ad-free MP3 streams, tap a station to play.
+- **microSD MP3 player** — drop MP3s on the card and play them from the
+  Music tab.
+- **Phone-friendly setup** — a first-boot wizard walks through pairing,
+  Wi-Fi, and character choice. Wi-Fi can be set up from your phone via a
+  hotspot QR code, or by putting a `wifi.txt` file on the microSD card.
+  Your Muse SDK token can be pasted on that same setup page, or go on
+  the card as `token.txt` — no token is ever baked into firmware (see
+  [`firmware/SD-TOKEN-HOWTO.md`](firmware/SD-TOKEN-HOWTO.md)).
+
+## Characters
+
+The default character is **Mapupu**, the Marketplace mascot. Also built
+in: **Chubby Mapupu**, **Little Girl**, **Ana Bear**, and **Sketchy
+Mapupu** — pick yours in Settings → Character (double-tap a card to
+choose it). Each character performs a ~238 s idle animation cycle of
+stands, dances, songs, and scenes. You can also load your own character
+from the microSD card (`.mchar` files in `/characters/`), no reflash
+needed.
+
+## This repo
+
+This repository is the Marketplace House project home:
+
+- `firmware/sdk-overlay/` — the gadget firmware as an overlay on the
+  public `muse-gadget-sdk` (board support, character picker, radio, SD
+  music, Wi-Fi setup hotspot, first-boot wizard, SD token/Wi-Fi import).
+- The **character engine and creation skill** (`engine/`, `cycle/`,
+  `skill/character_creation/`) so anyone — working with their own Muse —
+  can design a new animated character, prove it with automated gates and
+  an adversarial review loop, and ship it as a selectable card or an
+  SD-loaded character.
+- The **contribution flow** (`characters/`, `CONTRIBUTING.md`) for adding
+  your character to the shared firmware.
+
+Status: Step 1 built 2026-12-10, hardware verification pending; see
+the status note at the top.
+
+## Make your own character
 
 Make your own animated character for the [Muse gadget](https://github.com/facebookincubator/muse-gadget-sdk) — an ESP32-S3 desk gadget with a 320×240 touch display — prove it with automated gates and an adversarial review loop, and build firmware with it as a selectable card.
 
@@ -16,10 +73,41 @@ This is a hobby project, licensed under the Apache License 2.0 (see `LICENSE`) �
 
 **If you are someone's Muse (or any coding agent):** this repo lets you create a new animated character for the gadget (Rig2 capture-warp engine), prove it with automated gates and an adversarial review loop, render its full 238.4 s idle cycle, and add it as a selectable card in firmware you build yourself. Read this file first, then `skill/character_creation/SKILL.md` — that skill is the executable process; this README is the map and the non-negotiables.
 
+## Just want to create characters? Use the prebuilt firmware
+
+You do **not** need ESP-IDF or a firmware build to create and try
+new characters. Flash the prebuilt tokenless firmware once, then
+iterate by dropping `.mchar` files on the microSD card and rebooting
+— no reflash per character.
+
+- Prebuilt BIN: `muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`
+  (2,953,216 bytes, SHA256 `53b715e8c5fc1c51bfeb461ee2bcd96164a351ebeaea0662968f4212bbf8db24`, tokenless — no SDK token inside)
+- Where to get it: the maintainer publishes this BIN as a GitHub
+  Release asset on this repository (Releases page). The binary is
+  not committed to the git tree. If no Release asset is present yet,
+  ask the maintainer for the file, or build from source via
+  `firmware/FIRMWARE-INTEGRATION.md`. Verify the SHA256 above
+  before flashing.
+- Flash once (check your serial port first — it changes; do not use
+  `erase-flash` for updates, it wipes pairing and character choice):
+
+  ```
+  python -m esptool --chip esp32s3 --port COM4 --baud 460800 write_flash -z 0x0 muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin
+  ```
+
+- Then create your character with the skill
+  (`skill/character_creation/SKILL.md`), export it
+  (`python3 firmware/sd-characters/export_mchar.py characters/<name> <name>.mchar`),
+  copy the `.mchar` to `/characters/` on the microSD card, reboot,
+  and double-tap its card in Settings → Character.
+- Your own Muse token is set up separately (setup-page token field
+  or `token.txt` on the card — see `firmware/SD-TOKEN-HOWTO.md`);
+  the prebuilt BIN contains nobody's token.
+
 ## Prerequisites
 
 - A host machine with a C compiler (`cc`), Python 3 + Pillow, and ffmpeg (cycle video only). Phases 1–6 are entirely host-side.
-- For firmware (phase 7): **your own `muse-gadget-sdk` checkout** and an ESP-IDF install that builds it, plus an FNK0104B / ES3C28P-class board (ESP32-S3, 16 MB flash, 8 MB PSRAM, ILI9341 display, FT6336G touch) if you want to flash and verify on hardware. Board details, pin map, battery/SD specs, and quirks: [`HARDWARE.md`](HARDWARE.md).
+- For building firmware yourself (phase 7): **your own `muse-gadget-sdk` checkout** and an ESP-IDF install that builds it. Character-only creators can skip this and use the prebuilt BIN above. plus an FNK0104B / ES3C28P-class board (ESP32-S3, 16 MB flash, 8 MB PSRAM, ILI9341 display, FT6336G touch) if you want to flash and verify on hardware. Board details, pin map, battery/SD specs, and quirks: [`HARDWARE.md`](HARDWARE.md).
 - A reference for the character (image or description) and the owner's chosen name for the card.
 
 ## What is in this repo
@@ -97,4 +185,6 @@ Apache License 2.0 for the whole repository — see `LICENSE`. The SDK overlay u
 
 ## Layout
 
-See `MANIFEST.md` for every file and its purpose.
+See `MANIFEST.md` for every file and its purpose. Per-component
+requirements, invariants, and their tests: `docs/design/` — design
+docs are updated in the same commit as any behaviour change.

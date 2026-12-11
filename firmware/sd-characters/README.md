@@ -97,3 +97,15 @@ bytes are restricted to the `spr_ch` alphabet plus `.`.
 firmware); `character_tap.h`/`.c` is the double-tap gesture machine.
 Contribution flow: contributed folder (see `../../CONTRIBUTING.md`)
 → export → copy to `/characters/` → reboot → double-tap.
+
+
+## Prebuilt firmware for character creators
+
+No ESP-IDF needed: flash the prebuilt tokenless BIN once
+(`muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`, 2,953,216 bytes, SHA256 `53b715e8c5fc1c51bfeb461ee2bcd96164a351ebeaea0662968f4212bbf8db24`), published by the
+maintainer as a GitHub Release asset on this repository (not in the
+git tree; if absent, ask the maintainer or build from source).
+Verify the SHA256, check your serial port, and flash with
+`python -m esptool --chip esp32s3 --port COM4 --baud 460800 write_flash -z 0x0 muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`
+(no `erase-flash` for updates). Then drop `.mchar` files in
+`/characters/` on the microSD card and reboot to iterate.

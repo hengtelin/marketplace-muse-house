@@ -138,6 +138,12 @@ mouth). The SDF Mapupu card remains the talking fallback.
 
 ## SD-loaded characters
 
+**Character-only creators:** you do not need ESP-IDF. Flash the
+prebuilt tokenless BIN once (`muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`, 2,953,216 bytes, SHA256
+`53b715e8c5fc1c51bfeb461ee2bcd96164a351ebeaea0662968f4212bbf8db24`; published by the maintainer as a GitHub Release asset —
+verify the hash, check your serial port, no `erase-flash`), then
+iterate via `.mchar` files on the microSD card as below.
+
 A contributed character package can be exported to a single
 `.mchar` file and loaded from the microSD card — no firmware
 rebuild:
@@ -157,3 +163,20 @@ to Mapupu and restores the selection when the card returns. Format
 spec and limits: `firmware/sd-characters/README.md`. The exporter
 never compiles contributed C; host gates above still apply before
 sharing a `.mchar`.
+
+## Design docs and push checklist
+
+Per-component design docs live in `docs/design/` — requirements,
+invariants (bugs to avoid, with incident origins), and a test link
+per invariant. Rules:
+
+- A behaviour change updates its component design doc **in the
+  same commit**; design docs are kept up to date on every push.
+- A new invariant needs a linked unit/simulation test, or an
+  explicit HARDWARE-GATED check / GAP with proposed test. No fake
+  coverage.
+- A bug fix adds the invariant that would have caught it.
+- Before pushing: run the linked tests, check status lines are
+  still truthful, secrets scan clean (no tokens, `token.txt`,
+  `wifi.txt`, `.bin`, personal names/paths). Full checklist:
+  `docs/design/README.md`.

@@ -113,3 +113,16 @@ void identity_sdk_token_active_last4(char last4[5]) {
 void identity_clear_imported_sdk_token(void) {
     memset(s_imported_sdk_token, 0, sizeof(s_imported_sdk_token));
 }
+
+bool identity_set_imported_sdk_token(const char *token) {
+    if (!token) return false;
+    char parsed[SDK_TOKEN_BUF_SIZE] = {0};
+    bool ok = sdk_token_parse(token, strlen(token), parsed) ==
+              SDK_TOKEN_IMPORT_OK;
+    if (ok) {
+        memset(s_imported_sdk_token, 0, sizeof(s_imported_sdk_token));
+        memcpy(s_imported_sdk_token, parsed, strlen(parsed) + 1);
+    }
+    memset(parsed, 0, sizeof(parsed));
+    return ok;
+}

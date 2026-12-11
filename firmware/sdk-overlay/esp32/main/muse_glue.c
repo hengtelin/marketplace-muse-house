@@ -388,14 +388,16 @@ static void op_sdk_token_status(char *out, size_t cap) {
     switch (identity_sdk_token_source()) {
     case IDENTITY_SDK_TOKEN_BUILT_IN:
         if (stored) {
-            snprintf(out, cap, "built-in ...%s (SD ...%s stored)", active,
+            snprintf(out, cap, "built-in ...%s (stored ...%s)", active,
                      imported);
         } else {
             snprintf(out, cap, "built-in ...%s", active);
         }
         break;
     case IDENTITY_SDK_TOKEN_SD_CARD:
-        snprintf(out, cap, "from SD card ...%s", active);
+        /* Stored under the SD-import key, whether it arrived via
+         * token.txt or the setup-hotspot page; NVS cannot tell. */
+        snprintf(out, cap, "stored ...%s", active);
         break;
     case IDENTITY_SDK_TOKEN_NONE:
     default:
@@ -608,7 +610,24 @@ static void keeper_task(void *arg) {
         bool have = s_ssid[0] != '\0';
         /* No hotspot auto-start here: the first-boot wizard starts it
          * on its Wi-Fi step, Settings starts it manually, and a saved
-         * network (any path) auto-skips that step. */
+         * network (any path) auto-skips that step.
+         *
+         * Step 1b keeper gate: while the setup hotspot AP is up the
+         * keeper must not scan/join underneath it. This was
+         * demonstrably broken in code, not just on hardware: a failed
+         * submit leaves the (wrong) credentials saved, and this loop
+         * retried app_wifi_join_saved() every 5-15 s with no AP check
+         * anywhere (wifi_mgr_ap_active() had no callers), hopping the
+         * single radio's channel under the returned retry AP and
+         * making it unjoinable. The one exception is the hotspot's
+         * own join: CONNECTING with the AP already down is exactly
+         * when the keeper should join the just-submitted network. */
+        wifi_hotspot_status_t hs;
+        wifi_hotspot_status(&hs);
+        bool hotspot_owns_radio =
+            hs.state != WIFI_HOTSPOT_OFF &&
+            !(hs.state == WIFI_HOTSPOT_CONNECTING &&
+              !wifi_mgr_ap_active());
         napped = napped && s_nap;
         if (!muse_settings_wifi_on() || !have) {
             if (wifi_mgr_is_connected()) {
@@ -634,6 +653,10 @@ static void keeper_task(void *arg) {
             backoff = RETRY_MIN_US;
             away_backoff = AWAY_MIN_US;
             s_away = false;
+        } else if (hotspot_owns_radio) {
+            /* Wait for the hotspot; retry promptly once it is off
+             * (or down for its own join). */
+            next_try = 0;
         } else if (!s_editing && esp_timer_get_time() >= next_try) {
             // NVS has Muse's changes (s_editing is clear), so Link joins from
             // the same list the settings show.

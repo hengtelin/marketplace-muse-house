@@ -50,3 +50,10 @@ void identity_sdk_token_active_last4(char last4[5]);
 /* Forget the in-memory imported token after a full setup reset erased it
  * from NVS. A built-in token, if any, is unaffected. */
 void identity_clear_imported_sdk_token(void);
+
+/* Adopt a token just stored in NVS by the setup-hotspot page, so it is
+ * active (and shown in Settings) without a reboot, with the same
+ * semantics as the SD import: same NVS key, and a built-in token still
+ * wins. Returns false (keeping the previous token) if it does not
+ * validate. The token is never logged. */
+bool identity_set_imported_sdk_token(const char *token);

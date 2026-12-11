@@ -32,7 +32,9 @@
 
 #include "config_store.h"
 #include "hotspot_form.h"
+#include "hotspot_join.h"
 #include "identity.h"
+#include "sdk_token.h"
 #include "muse_settings.h"
 #include "wifi_mgr.h"
 #include "wifi_setup.h"
@@ -40,11 +42,13 @@
 static const char *TAG = "link.hotspot";
 
 #define HOTSPOT_TIMEOUT_US (10LL * 60 * 1000 * 1000)
-/* The keeper's first join attempt is bounded at 20 s; 30 s covers it
- * plus the save/reload before it. Longer only leaves the phone and
- * the wizard staring at "Connecting..." (2026-12-09). */
-#define HOTSPOT_CONNECT_WAIT_US (30LL * 1000 * 1000)
-/* After success the AP is already down (see worker_task); this linger
+/* Join termination (Step 1): the deadline is armed at submit time
+ * (hotspot_join.h, 40 s), not after teardown. The join runs in its
+ * own task and never calls httpd_stop() -- that wait is unbounded in
+ * ESP-IDF and was the wedge that left "Joining ..." up for 5 minutes
+ * (2026-12-09). Two independent pollers (watchdog task + worker)
+ * force success/failure at the deadline whatever else is stuck. */
+/* After success the AP is already down (see finish_join); this linger
  * only bounds how long the SUCCESS state stays readable before OFF.
  * The wizard's ack stops it sooner. */
 #define HOTSPOT_SUCCESS_LINGER_US (15LL * 1000 * 1000)
@@ -52,6 +56,10 @@ static const char *TAG = "link.hotspot";
 #define MAX_SCAN_SHOWN 16
 
 static SemaphoreHandle_t s_lock;
+/* Serializes AP/HTTP/DNS up/down now that the join task, watchdog,
+ * and worker can all restart services. s_lock is never held while
+ * taking this one (field copies happen before, under s_lock alone). */
+static SemaphoreHandle_t s_services_lock;
 static wifi_hotspot_state_t s_state = WIFI_HOTSPOT_OFF;
 static char s_ap_ssid[33];
 static char s_ap_password[16];
@@ -62,11 +70,22 @@ static int64_t s_success_at_us;
 static volatile bool s_success_ack;
 static httpd_handle_t s_httpd;
 static TaskHandle_t s_worker;
+static TaskHandle_t s_watchdog;
+/* Join attempt in flight: deadline armed at submit, generation
+ * claimed by whoever terminates it first (join task, watchdog, or
+ * worker), so a late join task cannot clobber the result. */
+static int64_t s_join_deadline_us;
+static uint32_t s_join_gen;
+static char s_join_ssid[WIFI_FILE_SSID_MAX + 1];
+/* Failure-path AP restart retry (the restart itself can fail). */
+static int64_t s_ap_restart_at_us;
 static int s_dns_sock = -1;
 static volatile bool s_dns_run;
 
-/* Submitted credentials awaiting the worker (password wiped after use). */
+/* Submitted credentials awaiting the join task, tagged with the
+ * attempt generation (password wiped after use). */
 static bool s_pending;
+static uint32_t s_pending_gen;
 static char s_pending_ssid[WIFI_FILE_SSID_MAX + 1];
 static char s_pending_password[WIFI_FILE_PASS_MAX + 1];
 static bool s_scan_req;
@@ -76,6 +95,18 @@ static void lock(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
 }
 static void unlock(void) { xSemaphoreGive(s_lock); }
+
+static void services_lock(void) {
+    if (!s_services_lock) s_services_lock = xSemaphoreCreateMutex();
+    xSemaphoreTake(s_services_lock, portMAX_DELAY);
+}
+static void services_unlock(void) { xSemaphoreGive(s_services_lock); }
+
+static void set_message(const char *message) {
+    lock();
+    strlcpy(s_message, message, sizeof(s_message));
+    unlock();
+}
 
 static void set_state(wifi_hotspot_state_t state, const char *message) {
     lock();
@@ -218,7 +249,8 @@ static esp_err_t page_handler(httpd_req_t *req) {
     }
     o += snprintf(page + o, cap - o,
         "<form method=post action=/connect>"
-        "<label>Network</label><select name=ssid>");
+        "<label>Network</label><select name=ssid>"
+        "<option value=\"\">No Wi-Fi now (token only)</option>");
     for (int i = 0; i < n && o < cap - 256; i++) {
         char esc[160];
         html_escape(esc, sizeof(esc), scans[i].ssid);
@@ -236,6 +268,13 @@ static esp_err_t page_handler(httpd_req_t *req) {
         "<label>Password</label>"
         "<input name=password type=password maxlength=63 "
         "autocomplete=off placeholder='Empty for an open network'>"
+        "<label>Muse SDK token (optional)</label>"
+        "<input name=token type=password maxlength=63 autocomplete=off "
+        "placeholder='Paste your token, or leave empty'>"
+        "<p>Paste your token here instead of putting token.txt on the "
+        "SD card. It is stored on the gadget only and never shown "
+        "again. You can save the token on its own: leave the network "
+        "on \"No Wi-Fi now\" and tap Connect.</p>"
         "<button type=submit>Connect</button></form>"
         "<p>2.4 GHz networks only: the gadget cannot see or join 5 GHz.</p>"
         "<p><a href=/rescan style='color:#a77dff'>Rescan networks</a></p>"
@@ -272,8 +311,49 @@ static esp_err_t status_handler(httpd_req_t *req) {
     return httpd_resp_sendstr(req, body);
 }
 
+static void join_task(void *arg);
+
+/* Small standalone result page. Never carries the token or password. */
+static esp_err_t send_result_page(httpd_req_t *req, const char *title,
+                                  const char *message) {
+    char page[1024];
+    snprintf(page, sizeof(page),
+             "<!doctype html><html><head><meta charset=utf-8>"
+             "<meta name=viewport content='width=device-width,initial-scale=1'>"
+             "<title>Muse setup</title></head>"
+             "<body style='font-family:sans-serif;margin:24px'>"
+             "<h2>%s</h2><p>%s</p>"
+             "<p><a href=/>Back to setup</a></p></body></html>",
+             title, message);
+    httpd_resp_set_type(req, "text/html");
+    return httpd_resp_sendstr(req, page);
+}
+
+static const char *token_error_message(sdk_token_import_result_t result,
+                                       bool too_long) {
+    if (too_long || result == SDK_TOKEN_IMPORT_INVALID_TOO_LONG) {
+        return "Token not saved: it is too long. Paste the whole token "
+               "and nothing else, or clear the field.";
+    }
+    switch (result) {
+    case SDK_TOKEN_IMPORT_INVALID_PREFIX:
+        return "Token not saved: it does not look like a Muse SDK "
+               "token. Check the paste, or clear the field.";
+    case SDK_TOKEN_IMPORT_INVALID_WHITESPACE:
+    case SDK_TOKEN_IMPORT_INVALID_CHARACTER:
+    case SDK_TOKEN_IMPORT_INVALID_EMPTY:
+        return "Token not saved: it contains spaces or other invalid "
+               "characters. Paste the token on its own, or clear the "
+               "field.";
+    default:
+        return "Token could not be stored on the gadget. Try again, "
+               "or use token.txt on the SD card.";
+    }
+}
+
 static esp_err_t connect_handler(httpd_req_t *req) {
-    char body[512];
+    /* Sized for worst-case URL-encoding of ssid + password + token. */
+    char body[1024];
     int total = 0;
     while (total < (int)sizeof(body) - 1) {
         int r = httpd_req_recv(req, body + total, sizeof(body) - 1 - total);
@@ -282,31 +362,131 @@ static esp_err_t connect_handler(httpd_req_t *req) {
     }
     body[total] = '\0';
 
-    char ssid[WIFI_FILE_SSID_MAX + 1];
-    char password[WIFI_FILE_PASS_MAX + 1];
+    hotspot_form_t form;
     hotspot_form_result_t result =
-        hotspot_form_parse(body, total, ssid, password);
+        hotspot_form_parse_all(body, total, &form);
     memset(body, 0, sizeof(body));
-    if (result != HOTSPOT_FORM_OK) {
-        memset(password, 0, sizeof(password));
+
+    /* One join at a time, and no token writes from a page that only
+     * stayed up because httpd is not stopped mid-join. */
+    lock();
+    wifi_hotspot_state_t state = s_state;
+    unlock();
+    if (state == WIFI_HOTSPOT_CONNECTING || state == WIFI_HOTSPOT_SUCCESS) {
+        memset(&form, 0, sizeof(form));
+        return send_result_page(
+            req, "Already joining",
+            "A join is already in progress. Watch the gadget screen; "
+            "if it shows a failure, rejoin the setup hotspot and open "
+            "http://192.168.4.1 to retry.");
+    }
+
+    /* Token first: an invalid token rejects the whole submit (nothing
+     * is stored, no join starts) so the owner fixes one thing at a
+     * time. The token is never echoed or logged. */
+    bool token_saved = false;
+    if (form.token_present) {
+        char parsed[SDK_TOKEN_BUF_SIZE] = {0};
+        sdk_token_import_result_t valid =
+            form.token_too_long
+                ? SDK_TOKEN_IMPORT_INVALID_TOO_LONG
+                : sdk_token_parse(form.token, strlen(form.token), parsed);
+        if (valid != SDK_TOKEN_IMPORT_OK) {
+            const char *why = token_error_message(valid, form.token_too_long);
+            memset(parsed, 0, sizeof(parsed));
+            memset(&form, 0, sizeof(form));
+            set_state(WIFI_HOTSPOT_FAILED, "Token not saved. See setup page.");
+            ESP_LOGW(TAG, "setup page token rejected: %s",
+                     sdk_token_import_result_name(valid));
+            return send_result_page(req, "Token not saved", why);
+        }
+        sdk_token_store_result_t stored =
+            sdk_token_store_in_nvs(parsed, NULL);
+        if (stored == SDK_TOKEN_STORE_ERROR ||
+            !identity_set_imported_sdk_token(parsed)) {
+            memset(parsed, 0, sizeof(parsed));
+            memset(&form, 0, sizeof(form));
+            set_state(WIFI_HOTSPOT_FAILED, "Token could not be stored.");
+            ESP_LOGW(TAG, "setup page token store failed");
+            return send_result_page(
+                req, "Token not saved",
+                token_error_message(SDK_TOKEN_IMPORT_STORE_ERROR, false));
+        }
+        memset(parsed, 0, sizeof(parsed));
+        token_saved = true;
+        ESP_LOGI(TAG, "setup page token %s",
+                 stored == SDK_TOKEN_STORE_UNCHANGED ? "already stored"
+                                                     : "saved");
+    }
+    memset(form.token, 0, sizeof(form.token));
+
+    if (!form.wifi_present) {
+        memset(&form, 0, sizeof(form));
+        if (token_saved) {
+            set_message("Token saved. Pick a network, or continue in the app.");
+            return send_result_page(
+                req, "Token saved",
+                "Your token is stored on the gadget. You can pick a "
+                "Wi-Fi network next, or go back to the gadget screen "
+                "and pair in the Muse app.");
+        }
         set_state(WIFI_HOTSPOT_FAILED,
-                  result == HOTSPOT_FORM_INVALID_PASSWORD
-                      ? "Password must be empty or 8-63 characters."
-                      : "Pick or type a network name.");
+                  "Pick or type a network name, or paste a token.");
         httpd_resp_set_status(req, "302 Found");
         httpd_resp_set_hdr(req, "Location", "/");
         return httpd_resp_send(req, NULL, 0);
     }
 
+    if (result != HOTSPOT_FORM_OK) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "%s%s",
+                 token_saved ? "Token saved. " : "",
+                 result == HOTSPOT_FORM_INVALID_PASSWORD
+                     ? "Password must be empty or 8-63 characters."
+                     : "Pick or type a network name.");
+        memset(&form, 0, sizeof(form));
+        set_state(WIFI_HOTSPOT_FAILED, msg);
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "/");
+        return httpd_resp_send(req, NULL, 0);
+    }
+
+    /* Arm the join deadline and generation at submit, before any
+     * teardown, so termination never depends on the join task. */
     lock();
-    strlcpy(s_pending_ssid, ssid, sizeof(s_pending_ssid));
-    strlcpy(s_pending_password, password, sizeof(s_pending_password));
+    if (s_state == WIFI_HOTSPOT_CONNECTING ||
+        s_state == WIFI_HOTSPOT_SUCCESS) {
+        unlock();
+        memset(&form, 0, sizeof(form));
+        return send_result_page(req, "Already joining",
+                                "A join is already in progress. Watch "
+                                "the gadget screen.");
+    }
+    s_join_gen++;
+    if (s_join_gen == 0) s_join_gen = 1;
+    uint32_t gen = s_join_gen;
+    s_join_deadline_us = hotspot_join_deadline_us(esp_timer_get_time());
+    strlcpy(s_join_ssid, form.ssid, sizeof(s_join_ssid));
+    strlcpy(s_pending_ssid, form.ssid, sizeof(s_pending_ssid));
+    strlcpy(s_pending_password, form.password,
+            sizeof(s_pending_password));
     s_pending = true;
+    s_pending_gen = gen;
+    s_ap_restart_at_us = 0;
     s_state = WIFI_HOTSPOT_CONNECTING;
-    snprintf(s_message, sizeof(s_message), "Joining %s...", ssid);
+    snprintf(s_message, sizeof(s_message), "Joining %s...", form.ssid);
     unlock();
-    memset(password, 0, sizeof(password));
+    char ssid[WIFI_FILE_SSID_MAX + 1];
+    strlcpy(ssid, form.ssid, sizeof(ssid));
+    memset(&form, 0, sizeof(form));
     ESP_LOGI(TAG, "setup form submitted for %s", ssid);
+
+    if (xTaskCreate(join_task, "hotspot_join", 6144,
+                    (void *)(uintptr_t)gen, 4, NULL) != pdPASS) {
+        /* The pollers still terminate this attempt at the deadline;
+         * say so plainly instead of pretending a join is running. */
+        ESP_LOGW(TAG, "join task create failed; deadline still armed");
+    }
 
     httpd_resp_set_type(req, "text/html");
     /* The AP goes down while the STA joins (single radio; AP+STA
@@ -314,19 +494,20 @@ static esp_err_t connect_handler(httpd_req_t *req) {
      * page usually cannot poll its way to the answer. Say so up
      * front, bound the polling, and give the retry path instead of
      * spinning on "Connecting..." forever. */
-    return httpd_resp_sendstr(req,
+    char page[2048];
+    snprintf(page, sizeof(page),
         "<!doctype html><html><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
-        "<title>Muse Wi-Fi setup</title></head>"
+        "<title>Muse setup</title></head>"
         "<body style='font-family:sans-serif;margin:24px'>"
-        "<h2>Connecting...</h2><p id=m>Joining your network. The setup "
+        "<h2>Connecting...</h2>%s<p id=m>Joining your network. The setup "
         "hotspot will disappear while it joins -- watch the gadget "
         "screen. If it fails, the hotspot comes back with the same "
         "name and password: rejoin it and open http://192.168.4.1 "
         "to retry.</p><script>"
         "let errs=0,t0=Date.now();"
         "let iv=setInterval(async()=>{"
-        "if(Date.now()-t0>40000){clearInterval(iv);"
+        "if(Date.now()-t0>45000){clearInterval(iv);"
         "document.getElementById('m').textContent='Still no answer. "
         "Check the gadget screen: if it shows a failure, rejoin the "
         "setup hotspot and open http://192.168.4.1 to retry.';return;}"
@@ -340,7 +521,9 @@ static esp_err_t connect_handler(httpd_req_t *req) {
         "away while joining, which is expected. Watch the gadget "
         "screen; if it shows a failure, rejoin the setup hotspot "
         "and open http://192.168.4.1 to retry.';}}},2000);"
-        "</script></body></html>");
+        "</script></body></html>",
+        token_saved ? "<p>Token saved.</p>" : "");
+    return httpd_resp_sendstr(req, page);
 }
 
 /* Captive-portal probes and anything else: bounce to the setup page. */
@@ -388,40 +571,69 @@ static bool connected_to(const char *ssid) {
 
 /* AP + HTTP + captive DNS up/down, separate from the hotspot state:
  * the AP goes down while the STA joins (below) and comes back, with
- * the same name/password, if the join fails. */
+ * the same name/password, if the join fails. All three entry points
+ * take the services lock; callers must not hold s_lock. */
+
+static void wait_dns_closed(void) {
+    /* The DNS task polls its run flag on a 1 s recv timeout and
+     * closes its socket on the way out; wait (bounded) for that
+     * before a restart binds port 53 again. */
+    for (int i = 0; i < 30 && s_dns_sock >= 0; i++) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
 static bool services_start(void) {
     char ssid[33], password[16];
     lock();
     strlcpy(ssid, s_ap_ssid, sizeof(ssid));
     strlcpy(password, s_ap_password, sizeof(password));
     unlock();
-    if (!wifi_mgr_ap_start(ssid, password)) return false;
-    if (!http_start()) {
+    if (!ssid[0]) return false;   /* stopped under us; nothing to start */
+    services_lock();
+    if (!wifi_mgr_ap_start(ssid, password)) {
+        services_unlock();
+        return false;
+    }
+    /* httpd stays up across a join (join_ap_down), so on the failure
+     * path it is usually already running. */
+    if (!s_httpd && !http_start()) {
         wifi_mgr_ap_stop();
+        services_unlock();
         return false;
     }
     if (!s_dns_run) {
+        wait_dns_closed();
         s_dns_run = true;
         xTaskCreate(dns_task, "hotspot_dns", 4096, NULL, 4, NULL);
     }
+    services_unlock();
     return true;
 }
 
 static void services_stop(bool wait_dns) {
+    services_lock();
     s_dns_run = false;
     if (s_httpd) {
         httpd_stop(s_httpd);
         s_httpd = NULL;
     }
     wifi_mgr_ap_stop();
-    if (wait_dns) {
-        /* The DNS task polls its run flag on a 1 s recv timeout and
-         * closes its socket on the way out; wait for that before a
-         * restart binds port 53 again. Worker context only. */
-        for (int i = 0; i < 30 && s_dns_sock >= 0; i++) {
-            vTaskDelay(pdMS_TO_TICKS(50));
-        }
-    }
+    if (wait_dns) wait_dns_closed();
+    services_unlock();
+}
+
+/* Join path teardown: AP + captive DNS down, httpd deliberately left
+ * up. httpd_stop() waits unboundedly for the HTTP thread; keeping it
+ * out of the join path removes the named Joining-hang wedge. The
+ * full stop (httpd included) happens in finish_join() on success,
+ * after the state has left CONNECTING, and on stop/skip/timeout. */
+static void join_ap_down(void) {
+    services_lock();
+    s_dns_run = false;
+    wifi_mgr_ap_stop();
+    wait_dns_closed();
+    services_unlock();
 }
 
 static const char *join_failure_message(void) {
@@ -440,23 +652,193 @@ static const char *join_failure_message(void) {
     }
 }
 
+/* Terminate a join attempt exactly once. Whoever gets here first
+ * (join task on early success, watchdog/worker at the deadline)
+ * claims the generation; everyone else is a no-op. The terminal
+ * state and message are set before any service work, so the screen
+ * always leaves "Joining ..." even if restarting the AP blocks. */
+static void finish_join(uint32_t gen, bool joined) {
+    char ssid[WIFI_FILE_SSID_MAX + 1];
+    lock();
+    if (!hotspot_join_is_current(gen, s_join_gen,
+                                 s_state == WIFI_HOTSPOT_CONNECTING)) {
+        unlock();
+        return;
+    }
+    s_join_gen++;               /* claim: supersede the join task */
+    if (s_join_gen == 0) s_join_gen = 1;
+    s_join_deadline_us = 0;
+    strlcpy(ssid, s_join_ssid, sizeof(ssid));
+    if (joined) {
+        s_success_at_us = esp_timer_get_time();
+        s_stop_at_us = s_success_at_us + HOTSPOT_SUCCESS_LINGER_US;
+        s_success_ack = false;
+        s_state = WIFI_HOTSPOT_SUCCESS;
+        snprintf(s_message, sizeof(s_message), "Connected to %s", ssid);
+    } else {
+        s_state = WIFI_HOTSPOT_FAILED;
+        strlcpy(s_message, join_failure_message(), sizeof(s_message));
+        s_deadline_us = esp_timer_get_time() + HOTSPOT_TIMEOUT_US;
+        /* No rescan here: the cached list stands, and a scan under
+         * the returned AP would hop channels while the phone is
+         * trying to rejoin it. Rescan stays a manual page action. */
+    }
+    unlock();
+
+    if (joined) {
+        ESP_LOGI(TAG, "setup hotspot joined %s", ssid);
+        services_stop(false);
+    } else {
+        ESP_LOGW(TAG, "setup hotspot join failed for %s", ssid);
+        if (!services_start()) {
+            ESP_LOGW(TAG, "setup hotspot AP restart failed; retrying");
+            lock();
+            if (s_state == WIFI_HOTSPOT_FAILED) {
+                s_ap_restart_at_us = esp_timer_get_time() + 2000000;
+            }
+            unlock();
+        }
+    }
+}
+
+/* Dedicated join handling: AP down (httpd stays up), save the
+ * credentials (the keeper joins them), poll for the connection
+ * until the submit-armed deadline. Early success finishes here;
+ * failure is finished here at the deadline or by a poller, whichever
+ * claims the generation first. */
+static void join_task(void *arg) {
+    uint32_t gen = (uint32_t)(uintptr_t)arg;
+    char ssid[WIFI_FILE_SSID_MAX + 1] = {0};
+    char password[WIFI_FILE_PASS_MAX + 1] = {0};
+    int64_t deadline = 0;
+    lock();
+    bool current = hotspot_join_is_current(
+        gen, s_join_gen, s_state == WIFI_HOTSPOT_CONNECTING);
+    if (current && s_pending && s_pending_gen == gen) {
+        strlcpy(ssid, s_pending_ssid, sizeof(ssid));
+        strlcpy(password, s_pending_password, sizeof(password));
+        s_pending = false;
+        memset(s_pending_password, 0, sizeof(s_pending_password));
+        deadline = s_join_deadline_us;
+    }
+    unlock();
+    if (!ssid[0]) {
+        memset(password, 0, sizeof(password));
+        vTaskDelete(NULL);
+        return;
+    }
+
+    {
+        uint8_t primary = 0;
+        wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
+        esp_wifi_get_channel(&primary, &second);
+        wifi_scan_entry_t scans[MAX_SCAN_SHOWN];
+        int n = wifi_mgr_get_cached_scan(scans, MAX_SCAN_SHOWN);
+        int rssi = 0, auth = -1;
+        for (int i = 0; i < n; i++) {
+            if (strcmp(scans[i].ssid, ssid) == 0) {
+                rssi = scans[i].rssi;
+                auth = scans[i].auth_mode;
+            }
+        }
+        ESP_LOGI(TAG,
+                 "hotspot submit ssid=%s ap_ch=%u scan_rssi=%d "
+                 "scan_auth_mode=%d (auth -1 = not in scan list)",
+                 ssid, primary, rssi, auth);
+    }
+    /* Single radio: the AP goes down first and the STA joins in pure
+     * STA mode -- the proven settings/BLE provisioning path. The
+     * phone was told on the submit page; the gadget screen carries
+     * the result and the countdown. On failure the AP returns with
+     * the same name/password for a retry; on success it stays down. */
+    join_ap_down();
+    lock();
+    current = hotspot_join_is_current(
+        gen, s_join_gen, s_state == WIFI_HOTSPOT_CONNECTING);
+    unlock();
+    if (current) {
+        muse_settings_set_wifi(ssid, password);
+    }
+    memset(password, 0, sizeof(password));
+
+    bool joined = false;
+    while (esp_timer_get_time() < deadline) {
+        if (connected_to(ssid)) {
+            joined = true;
+            break;
+        }
+        lock();
+        current = hotspot_join_is_current(
+            gen, s_join_gen, s_state == WIFI_HOTSPOT_CONNECTING);
+        unlock();
+        if (!current) {
+            vTaskDelete(NULL);   /* a poller already terminated us */
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    if (!joined) joined = connected_to(ssid);
+    finish_join(gen, joined);
+    vTaskDelete(NULL);
+}
+
+/* Shared by the watchdog and the worker: at the deadline, terminate
+ * the join (success only if the STA really is on the network), and
+ * retry a failed failure-path AP restart. */
+static void poll_join_termination(void) {
+    lock();
+    wifi_hotspot_state_t state = s_state;
+    int64_t deadline = s_join_deadline_us;
+    uint32_t gen = s_join_gen;
+    char ssid[WIFI_FILE_SSID_MAX + 1];
+    strlcpy(ssid, s_join_ssid, sizeof(ssid));
+    int64_t restart_at = s_ap_restart_at_us;
+    int64_t now = esp_timer_get_time();
+    bool restart_due = state == WIFI_HOTSPOT_FAILED && restart_at &&
+                       now >= restart_at;
+    if (restart_due) {
+        s_ap_restart_at_us = now + 2000000;   /* claim this retry */
+    }
+    unlock();
+
+    hotspot_join_decision_t decision = hotspot_join_decide(
+        state == WIFI_HOTSPOT_CONNECTING, deadline, now,
+        ssid[0] && connected_to(ssid));
+    if (decision == HOTSPOT_JOIN_SUCCEED ||
+        decision == HOTSPOT_JOIN_FAIL) {
+        ESP_LOGW(TAG, "join deadline reached; terminating attempt");
+        finish_join(gen, decision == HOTSPOT_JOIN_SUCCEED);
+        return;
+    }
+    if (restart_due && services_start()) {
+        lock();
+        if (s_state == WIFI_HOTSPOT_FAILED) s_ap_restart_at_us = 0;
+        unlock();
+        ESP_LOGI(TAG, "setup hotspot AP restart recovered");
+    }
+}
+
+/* Dedicated watchdog: termination must not depend on the worker,
+ * the join task, the HTTP thread, the keeper, or Wi-Fi events. */
+static void watchdog_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(250));
+        poll_join_termination();
+    }
+}
+
 static void worker_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(250));
+        /* Backstop poller, in case the watchdog is ever wedged in a
+         * service restart. */
+        poll_join_termination();
         lock();
         wifi_hotspot_state_t state = s_state;
         bool scan_req = s_scan_req;
         s_scan_req = false;
-        bool pending = s_pending;
-        char ssid[WIFI_FILE_SSID_MAX + 1] = {0};
-        char password[WIFI_FILE_PASS_MAX + 1] = {0};
-        if (pending) {
-            strlcpy(ssid, s_pending_ssid, sizeof(ssid));
-            strlcpy(password, s_pending_password, sizeof(password));
-            s_pending = false;
-            memset(s_pending_password, 0, sizeof(s_pending_password));
-        }
         int64_t deadline = s_deadline_us;
         int64_t stop_at = s_stop_at_us;
         int64_t success_at = s_success_at_us;
@@ -468,74 +850,6 @@ static void worker_task(void *arg) {
         if (scan_req && (state == WIFI_HOTSPOT_ACTIVE ||
                          state == WIFI_HOTSPOT_FAILED)) {
             wifi_mgr_scan_and_cache();
-        }
-        if (pending) {
-            {
-                uint8_t primary = 0;
-                wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
-                esp_wifi_get_channel(&primary, &second);
-                wifi_scan_entry_t scans[MAX_SCAN_SHOWN];
-                int n = wifi_mgr_get_cached_scan(scans, MAX_SCAN_SHOWN);
-                int rssi = 0, auth = -1;
-                for (int i = 0; i < n; i++) {
-                    if (strcmp(scans[i].ssid, ssid) == 0) {
-                        rssi = scans[i].rssi;
-                        auth = scans[i].auth_mode;
-                    }
-                }
-                ESP_LOGI(TAG,
-                         "hotspot submit ssid=%s ap_ch=%u scan_rssi=%d "
-                         "scan_auth_mode=%d (auth -1 = not in scan list)",
-                         ssid, primary, rssi, auth);
-            }
-            /* Single radio: AP+STA joining a network on another
-             * channel hops the AP channel through the STA scan/join,
-             * drops the phone, and the join itself failed silently
-             * with the AP up (2026-12-09: scan-listed 2.4 GHz
-             * network, hotspot vanished, no connection, no error).
-             * So the AP goes down first and the STA joins in pure
-             * STA mode -- the proven settings/BLE provisioning path.
-             * The phone was told on the submit page; the gadget
-             * screen carries the result. On failure the AP returns
-             * with the same name/password for a retry; on success it
-             * stays down. */
-            services_stop(true);
-            muse_settings_set_wifi(ssid, password);
-            memset(password, 0, sizeof(password));
-            int64_t wait_until = esp_timer_get_time() +
-                                 HOTSPOT_CONNECT_WAIT_US;
-            bool joined = false;
-            while (esp_timer_get_time() < wait_until) {
-                if (connected_to(ssid)) {
-                    joined = true;
-                    break;
-                }
-                vTaskDelay(pdMS_TO_TICKS(500));
-            }
-            if (joined) {
-                char msg[64];
-                snprintf(msg, sizeof(msg), "Connected to %s", ssid);
-                lock();
-                s_success_at_us = esp_timer_get_time();
-                s_stop_at_us = s_success_at_us + HOTSPOT_SUCCESS_LINGER_US;
-                s_success_ack = false;
-                unlock();
-                set_state(WIFI_HOTSPOT_SUCCESS, msg);
-                ESP_LOGI(TAG, "setup hotspot joined %s", ssid);
-            } else {
-                const char *why = join_failure_message();
-                ESP_LOGW(TAG, "setup hotspot join failed for %s: %s",
-                         ssid, why);
-                lock();
-                s_deadline_us = esp_timer_get_time() + HOTSPOT_TIMEOUT_US;
-                s_scan_req = true;   /* fresh list for the retry */
-                unlock();
-                set_state(WIFI_HOTSPOT_FAILED, why);
-                if (!services_start()) {
-                    ESP_LOGW(TAG, "setup hotspot AP restart failed");
-                }
-            }
-            continue;
         }
         if (state == WIFI_HOTSPOT_SUCCESS && stop_at &&
             (now >= stop_at ||
@@ -575,6 +889,9 @@ bool wifi_hotspot_start(void) {
     s_stop_at_us = 0;
     s_success_at_us = 0;
     s_success_ack = false;
+    s_join_deadline_us = 0;
+    s_join_ssid[0] = '\0';
+    s_ap_restart_at_us = 0;
     s_scan_req = true;   /* populate the network list */
     unlock();
     if (!services_start()) {
@@ -587,6 +904,10 @@ bool wifi_hotspot_start(void) {
     }
     if (!s_worker) {
         xTaskCreate(worker_task, "hotspot", 6144, NULL, 4, &s_worker);
+    }
+    if (!s_watchdog) {
+        xTaskCreate(watchdog_task, "hotspot_wd", 6144, NULL, 4,
+                    &s_watchdog);
     }
     ESP_LOGI(TAG, "setup hotspot started");
     return true;
@@ -612,6 +933,11 @@ void wifi_hotspot_stop(void) {
     s_stop_at_us = 0;
     s_success_at_us = 0;
     s_success_ack = false;
+    s_join_gen++;               /* supersede any join task */
+    if (s_join_gen == 0) s_join_gen = 1;
+    s_join_deadline_us = 0;
+    s_join_ssid[0] = '\0';
+    s_ap_restart_at_us = 0;
     s_pending = false;
     memset(s_pending_password, 0, sizeof(s_pending_password));
     unlock();
@@ -633,7 +959,12 @@ void wifi_hotspot_status(wifi_hotspot_status_t *out) {
     strlcpy(out->ssid, s_ap_ssid, sizeof(out->ssid));
     strlcpy(out->password, s_ap_password, sizeof(out->password));
     strlcpy(out->message, s_message, sizeof(out->message));
-    if (s_deadline_us) {
+    if (s_state == WIFI_HOTSPOT_CONNECTING && s_join_deadline_us) {
+        /* The screen counts the join deadline down next to
+         * "Joining ...", so a stuck join is visibly bounded. */
+        out->seconds_left = hotspot_join_seconds_left(
+            s_join_deadline_us, esp_timer_get_time());
+    } else if (s_deadline_us) {
         int64_t left = (s_deadline_us - esp_timer_get_time()) / 1000000;
         out->seconds_left = left > 0 ? (int)left : 0;
     }

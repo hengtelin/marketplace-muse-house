@@ -1057,8 +1057,8 @@ static void build_hatch_page(lv_obj_t *tile)
     button(list, "Test connection", COLOR_ACCENT, on_hatch_test, NULL);
     note(list, "Pair with the Muse app to use your account; a device token here overrides it, and a long one is "
                "easier to send over Bluetooth. The VM ID picks one of your VMs. "
-               "No SDK token? Put your token in token.txt on the SD card and reboot; it is imported at boot "
-               "and the file stays on the card. "
+               "No SDK token? Paste it on the Wi-Fi setup hotspot page, or put it in token.txt on the SD card "
+               "and reboot; the file is imported at boot and stays on the card. "
                "Reset pairing forgets Wi-Fi, the app pairing and any SD-imported SDK token, then restarts.");
 }
 
@@ -1725,7 +1725,7 @@ static void wizard_render_step(void)
         button(s_wizard_list, "Skip", COLOR_DIM, on_wizard_next, NULL);
     } else if (step == WIZ_STEP_NO_TOKEN) {
         note(s_wizard_list, "No Muse token found");
-        note(s_wizard_list, "Add token.txt to the SD card to enable Muse pairing.");
+        note(s_wizard_list, "Paste your token on the Wi-Fi setup page (next step), or add token.txt to the SD card.");
         note(s_wizard_list, "You can do this later; setup continues without it.");
         button(s_wizard_list, "Continue", COLOR_ACCENT, on_wizard_next, NULL);
     } else if (step == WIZ_STEP_WIFI) {

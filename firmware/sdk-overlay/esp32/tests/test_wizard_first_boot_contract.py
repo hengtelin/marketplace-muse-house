@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETTINGS_UI_C = ROOT / "components" / "muse" / "muse_settings_ui.c"
 UI_C = ROOT / "components" / "muse" / "muse_ui.c"
 HOTSPOT_C = ROOT / "main" / "wifi_hotspot.c"
+GLUE_C = ROOT / "main" / "muse_glue.c"
 
 
 def _function_body(source: str, signature: str) -> str:
@@ -60,6 +61,7 @@ class WizardFirstBootContractTest(unittest.TestCase):
         cls.settings_ui = SETTINGS_UI_C.read_text()
         cls.ui = UI_C.read_text()
         cls.hotspot = HOTSPOT_C.read_text()
+        cls.glue = GLUE_C.read_text()
 
     def test_build_defers_the_settings_jump_to_a_one_shot_timer(self) -> None:
         build = _function_body(self.settings_ui, "void muse_settings_ui_build(")
@@ -124,13 +126,98 @@ class WizardFirstBootContractTest(unittest.TestCase):
         self.assertNotIn("st.wifi_saved && strcmp", body)
 
     def test_hotspot_ap_goes_down_for_the_join_and_returns_on_failure(self) -> None:
-        body = _function_body(self.hotspot, "static void worker_task(void *arg)")
+        # Step 1: the join runs in its own task; the AP (not httpd)
+        # goes down before credentials are saved for the keeper.
+        body = _function_body(self.hotspot, "static void join_task(void *arg) {")
         self.assertLess(
-            body.index("services_stop(true);"),
+            body.index("join_ap_down();"),
             body.index("muse_settings_set_wifi(ssid, password);"),
         )
-        self.assertIn("WIFI_HOTSPOT_FAILED", body)
-        self.assertIn("services_start()", body)
+        finish = _function_body(self.hotspot, "static void finish_join(")
+        self.assertIn("WIFI_HOTSPOT_FAILED", finish)
+        self.assertIn("services_start()", finish)
+
+    def test_join_deadline_armed_at_submit_and_polled_independently(self) -> None:
+        # The 5-minute Joining hang: deadline armed only after
+        # blocking teardown in the one worker. Now submit arms it,
+        # and two pollers (watchdog + worker) terminate at expiry.
+        handler = _function_body(
+            self.hotspot, "static esp_err_t connect_handler(httpd_req_t *req)"
+        )
+        self.assertIn(
+            "s_join_deadline_us = hotspot_join_deadline_us(esp_timer_get_time());",
+            handler,
+        )
+        self.assertLess(
+            handler.index("s_join_deadline_us ="),
+            handler.index("xTaskCreate(join_task"),
+        )
+        # Re-submit while joining is rejected, not queued.
+        self.assertIn("WIFI_HOTSPOT_CONNECTING", handler)
+        for sig in ("static void watchdog_task(void *arg)",
+                    "static void worker_task(void *arg)"):
+            self.assertIn("poll_join_termination();",
+                          _function_body(self.hotspot, sig))
+        poll = _function_body(self.hotspot, "static void poll_join_termination(void)")
+        self.assertIn("hotspot_join_decide(", poll)
+        self.assertIn("finish_join(gen,", poll)
+
+    def test_httpd_stop_never_blocks_the_join_path(self) -> None:
+        # httpd_stop waits unboundedly; it must not appear in the
+        # join task or the AP-down step. Full stop only after the
+        # state has left CONNECTING (finish_join success / stop).
+        for sig in ("static void join_task(void *arg) {",
+                    "static void join_ap_down(void)"):
+            self.assertNotIn("httpd_stop", _function_body(self.hotspot, sig))
+        finish = _function_body(self.hotspot, "static void finish_join(")
+        self.assertLess(finish.index("WIFI_HOTSPOT_SUCCESS"),
+                        finish.index("services_stop(false);"))
+
+    def test_join_countdown_shown_while_connecting(self) -> None:
+        body = _function_body(
+            self.hotspot, "void wifi_hotspot_status(wifi_hotspot_status_t *out)"
+        )
+        self.assertIn("hotspot_join_seconds_left(", body)
+
+    def test_keeper_does_not_join_under_the_setup_ap(self) -> None:
+        # Step 1b: a failed submit leaves credentials saved; the
+        # keeper retrying them under the returned AP made it
+        # unjoinable. Gate on hotspot state, with the CONNECTING +
+        # AP-down exception for the hotspot's own join.
+        body = _function_body(self.glue, "static void keeper_task(void *arg)")
+        self.assertIn("hotspot_owns_radio", body)
+        self.assertIn("wifi_mgr_ap_active()", body)
+        self.assertLess(body.index("hotspot_owns_radio"),
+                        body.index("r = app_wifi_join_saved("))
+
+    def test_setup_page_token_entry(self) -> None:
+        page = _function_body(
+            self.hotspot, "static esp_err_t page_handler(httpd_req_t *req)"
+        )
+        self.assertIn("name=token", page)
+        # Token-only submit needs a no-Wi-Fi choice that is the default.
+        self.assertIn("No Wi-Fi now (token only)", page)
+        handler = _function_body(
+            self.hotspot, "static esp_err_t connect_handler(httpd_req_t *req)"
+        )
+        # Same validation + NVS store as the SD import; adopted live.
+        self.assertIn("sdk_token_parse(", handler)
+        self.assertIn("sdk_token_store_in_nvs(", handler)
+        self.assertIn("identity_set_imported_sdk_token(", handler)
+        self.assertIn("form.wifi_present", handler)
+        # The token is never logged or echoed: no log line or page
+        # send takes the token value (only parse/store/adopt do).
+        for line in handler.splitlines():
+            if "ESP_LOG" in line or "send_result_page" in line:
+                self.assertNotIn("form.token", line)
+                self.assertNotIn("parsed", line)
+
+    def test_wizard_no_token_note_offers_setup_page(self) -> None:
+        self.assertIn(
+            "Paste your token on the Wi-Fi setup page (next step), "
+            "or add token.txt to the SD card.",
+            self.settings_ui,
+        )
 
 
 if __name__ == "__main__":

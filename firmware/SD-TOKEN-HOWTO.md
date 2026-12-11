@@ -17,6 +17,9 @@ skippable:
    your phone — it joins the gadget's setup hotspot and a setup page
    should pop up. **No page? Open http://192.168.4.1 in your
    browser.** Pick your network, type its password, tap Connect.
+   The screen counts down while it joins (about 40 seconds at most);
+   a wrong password ends with the reason on screen and the hotspot
+   back for a retry, never an endless "Joining".
    **2.4 GHz networks only** — the gadget cannot see or join 5 GHz
    (a dual-band router's 2.4 GHz name is the one to pick; it is what
    the scan list shows). After Connect the setup hotspot disappears
@@ -36,18 +39,30 @@ skippable:
 
 Re-run the guide anytime from Settings → Setup guide.
 
-## Your Muse token (token.txt)
+## Your Muse token (setup page, or token.txt)
 
 The gadget needs your own maker SDK token to pair with your Muse
-account:
+account. Go to **gadgets.muse.ai → Account → SDK tokens** and create
+a token, then give it to the gadget either way:
 
-1. Go to **gadgets.muse.ai → Account → SDK tokens** and create a token.
-2. Save it as **`token.txt`** in the root of the microSD card — just the
-   token, one line, nothing else.
-3. Put the card in the gadget **before** powering it on. The token is
-   imported at boot. Check Settings → Muse → SDK token: it should say
-   `from SD card...` plus the token's last four characters.
-4. Pair in the Muse app as in step 1 above.
+**On the setup page (no card needed):** join the setup hotspot as in
+step 2 above, paste the token into the optional **Muse SDK token**
+field, and tap Connect. You can save the token on its own — leave the
+network on "No Wi-Fi now (token only)" — or together with your Wi-Fi
+network. The page confirms "Token saved" (it never shows the token
+back). Check Settings → Muse → SDK token: it should say `stored ...`
+plus the token's last four characters. Then pair in the Muse app.
+
+**From the card:** save the token as **`token.txt`** in the root of
+the microSD card — just the token, one line, nothing else — and put
+the card in **before** powering on. It is imported at boot into the
+same storage, and Settings shows the same `stored ...` plus last
+four. Pair in the Muse app as in step 1 above.
+
+Either way the token is stored on the gadget only. A token pasted on
+the setup page replaces a previously stored one; a `token.txt` still
+on the card re-imports at boot and would replace it again, so remove
+the file if you switch to the setup page.
 
 Notes:
 
@@ -57,7 +72,9 @@ Notes:
   credential. If you prefer, delete `token.txt` yourself once paired.
   If you give the gadget away, factory-reset it and remove the file.
 - Do not share your token with anyone.
-- A wrong file is ignored and left in place; fix it and reboot.
+- A wrong file is ignored and left in place; fix it and reboot. A
+  wrong paste on the setup page is rejected with the reason on the
+  page and nothing is stored.
 - If you insert the card after boot, reboot to import.
 
 ## Wi-Fi from the card (wifi.txt, optional)
