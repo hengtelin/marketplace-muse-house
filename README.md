@@ -87,10 +87,11 @@ iterate by dropping `.mchar` files on the microSD card and rebooting
 
 - Prebuilt BIN: `muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`
   (2,953,216 bytes, SHA256 `53b715e8c5fc1c51bfeb461ee2bcd96164a351ebeaea0662968f4212bbf8db24`, tokenless — no SDK token inside)
-- Where to get it: the maintainer publishes this BIN as a GitHub
-  Release asset on this repository (Releases page). The binary is
-  not committed to the git tree. If no Release asset is present yet,
-  ask the maintainer for the file, or build from source via
+- Where to get it: download it from the
+  [step1-tokenpage-20261210 pre-release](https://github.com/hengtelin/marketplace-muse-house/releases/tag/step1-tokenpage-20261210)
+  (all builds: [Releases](https://github.com/hengtelin/marketplace-muse-house/releases)).
+  It is a pre-release pending its final board check. The binary is
+  not committed to the git tree; to build from source instead, see
   `firmware/FIRMWARE-INTEGRATION.md`. Verify the SHA256 above
   before flashing.
 - Flash once (check your serial port first — it changes; do not use

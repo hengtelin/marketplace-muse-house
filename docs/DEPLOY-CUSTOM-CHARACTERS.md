@@ -46,8 +46,11 @@ and Python with `esptool` for the one-time flash.
 
 ### Steps
 
-1. **Download the prebuilt BIN** from this repository's GitHub
-   Releases page (tag `step1-tokenpage-20261210` or newer):
+1. **Download the prebuilt BIN** from the
+   [step1-tokenpage-20261210 pre-release](https://github.com/hengtelin/marketplace-muse-house/releases/tag/step1-tokenpage-20261210)
+   (or a newer build from
+   [Releases](https://github.com/hengtelin/marketplace-muse-house/releases);
+   pre-release pending its final board check):
    `muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`
    (2,953,216 bytes). It is **tokenless** — no SDK token inside.
 2. **Verify it before flashing** — SHA256 must be
