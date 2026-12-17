@@ -148,16 +148,27 @@ Builds are **tokenless**; each person supplies their own token via
 `token.txt` on SD. Never flash a binary with someone else's token
 baked in.
 
+For an update that keeps Wi-Fi, token, pairing and settings, use
+the **segmented four-file flash** from the release (filenames below
+are v1.5; substitute the version you downloaded):
+
 ```
-python -m esptool --chip esp32s3 --port <PORT> --baud 460800 write_flash -z 0x0 <merged.bin>
+python -m esptool --chip esp32s3 -p <PORT> -b 460800 --before default-reset --after hard-reset write-flash 0x0 muse-gadget-fnk0104b-v1.5-bootloader.bin 0x10000 muse-gadget-fnk0104b-v1.5-partition-table.bin 0x1d000 muse-gadget-fnk0104b-v1.5-ota-data.bin 0x20000 muse-gadget-fnk0104b-v1.5-ota.bin
 ```
+
+These segments skip the NVS partition (`0x11000`–`0x1d000`, where
+Wi-Fi, token, pairing and settings live), so nothing there is
+erased. GitHub OTA (v1.2 or newer) likewise preserves them.
 
 - **Check the port every time** (Windows `COMx`, `/dev/cu.usbmodem*`
   on Mac) — it changes between sessions and cables. Flashing the
   wrong port is the classic self-own.
-- A normal reflash preserves NVS: saved character, pairing, and
-  Wi-Fi survive. **`erase-flash` wipes all of that** — only use it
-  when deliberately starting over (e.g. verifying first-boot setup).
+- The **merged image is first-flash / recovery only**: writing
+  `<merged.bin>` at `0x0` spans the NVS partition and **erases
+  Wi-Fi, token, pairing and settings** — a merged reflash does
+  *not* preserve them. **`erase-flash` wipes all of that** too —
+  only use either when deliberately starting over (e.g. verifying
+  first-boot setup).
 - If the chip won't enter the bootloader: hold BOOT, tap RESET,
   release BOOT, flash again.
 - Use a distinct, versioned `.bin` filename per build and verify
