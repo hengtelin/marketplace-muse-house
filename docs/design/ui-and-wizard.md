@@ -1,17 +1,23 @@
 # UI and first-boot wizard
 
-Status: wizard + tabs verified in the Step 0d hardware gate;
-fine details (tap targets, page-open time) hardware-gated.
+Status: shipped in v1.5. Wizard + tabs verified in the Step 0d
+hardware gate; introduction power-cycle behaviour and fine details
+(tap targets, page-open time) hardware-gated.
 
 ## Requirements
 
-- R1. Tabs: Home (face), Music, Radio, Settings. Settings holds
-  Character picker, Wi-Fi, Muse/token status, Setup guide
-  re-run, reset.
-- R2. First-boot wizard: Bluetooth pairing (only if token found)
-  → Wi-Fi (only if not done via Bluetooth/wifi.txt) → character
-  choice. Each step skippable/auto-skipped; one done-marker;
-  re-runnable from Settings; factory reset clears it.
+- R1. Tiles: Home, Apps, Music, Settings (Radio lives in Apps).
+  Settings holds Character picker, Background picker, Wi-Fi,
+  Muse/token status, Software update, Setup guide re-run, reset.
+- R2. First-boot wizard starts with Ana Bear's introduction
+  (Welcome lines); the introduction **reappears after a power-cycle
+  until Skip or completion**. Then token → Muse pairing (pairing
+  auto-connects Wi-Fi) → manual Wi-Fi only if there is no pairing →
+  character choice. Fastest setup: a computer joins the hotspot and
+  enters token + Wi-Fi, then the phone Muse pairs (no Bluetooth
+  setup of a tokenless gadget). Each step skippable/auto-skipped;
+  one done-marker; re-runnable from Settings; factory reset
+  clears it.
 - R3. BOOT button: push-to-talk on Home; on Settings/Radio tiles
   returns to face without recording. Reset is a two-tap Settings
   entry, not a button hold.

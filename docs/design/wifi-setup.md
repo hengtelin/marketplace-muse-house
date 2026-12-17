@@ -1,16 +1,20 @@
 # Wi-Fi setup
 
-Status: hotspot QR/join verified on hardware 2026-12-09 (Step 0d).
-Joining termination and token entry on the setup page are Step 1 —
-built/pending hardware gate; do not claim verified until the board
-checks below pass. `wifi.txt` is the reliable path today.
+Status: shipped in v1.5. Hotspot QR/join verified on hardware
+2026-12-09 (Step 0d); welcome-page / file-transfer board checks
+(popup-once, token, Wi-Fi) still owed. `wifi.txt` remains an
+alternative path.
 
 ## Requirements
 
 - R1. Setup without typing on-device: QR code joins the gadget
-  hotspot (`MuseGadget-XXXXXX`, per-session password on screen),
-  phone opens the setup page (captive redirect, fallback
-  http://192.168.4.1), picks network + password, Connect.
+  hotspot (`MuseGadget-XXXXXX`, password fixed per device in NVS —
+  not rotating — shown large on screen for manual computer join).
+  The hotspot lands on a **welcome page** with separate
+  **Setup Wi-Fi** / **Setup Muse Token** / **File Transfer**
+  pages; the captive popup fires once, and a copyable
+  `192.168.4.1` link is shown for computers that cannot scan QR.
+  See [hotspot-file-transfer.md](hotspot-file-transfer.md).
 - R2. `wifi.txt` on SD root (line 1 SSID, line 2 password, empty =
   open) imported at boot; file stays, re-imports each boot.
 - R3. 2.4 GHz only, stated on screen/page/docs.
@@ -21,6 +25,9 @@ checks below pass. `wifi.txt` is the reliable path today.
   allowed. See [token-and-pairing.md](token-and-pairing.md).
 - R6. Hotspot auto-starts only when no network is saved and setup
   not declined; ~10 min timeout.
+- R7. Every hotspot page is visually checked before delivery
+  (rendered preview; text overflow / clipping / occlusion) —
+  origin: upload-page text overflowed its frame, 2026-12-16.
 
 ## Invariants
 

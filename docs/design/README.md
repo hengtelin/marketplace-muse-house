@@ -16,12 +16,23 @@ One doc per key component. Each doc has the same shape:
 | Doc | Component | Status |
 |---|---|---|
 | [boot-and-memory.md](boot-and-memory.md) | Boot order, splash, audio degradation, RAM budget | Verified on hardware 2026-12-09 (Step 0d) |
-| [wifi-setup.md](wifi-setup.md) | Hotspot QR, setup page, wifi.txt, join termination | Hotspot verified; Joining termination + token entry = Step 1, pending hardware gate |
-| [token-and-pairing.md](token-and-pairing.md) | SDK token sources, pairing, reset semantics | SD import built; real pairing hardware-gated |
+| [wifi-setup.md](wifi-setup.md) | Hotspot QR, welcome page, wifi.txt, join termination | Shipped v1.5; popup-once/token/Wi-Fi board checks owed |
+| [hotspot-file-transfer.md](hotspot-file-transfer.md) | Hotspot welcome page, .mchar/.mp3/Taiko-zip upload to SD | Shipped v1.5; Wi-Fi transfer test passed 2026-12-16 |
+| [token-and-pairing.md](token-and-pairing.md) | SDK token sources, pairing, reset semantics | SD + setup-page import shipped; real pairing hardware-gated |
 | [character-engine.md](character-engine.md) | Rig2 engine, frames, likeness/motion gates | Verified host-side; frame time hardware-gated |
 | [sd-characters.md](sd-characters.md) | `.mchar` loading, double-tap selection | Built + host-tested; device check pending |
+| [sd-backgrounds.md](sd-backgrounds.md) | Home backgrounds (built-ins + SD packs), append/replace actions | Shipped v1.5 (Office replaces cycle 3×20 s; Cozy appends DDR) |
+| [character-transfer.md](character-transfer.md) | Phone → device character transfer (hotspot/LAN upload) | Built; shipped as hotspot File Transfer in v1.5 |
 | [radio-and-sd-music.md](radio-and-sd-music.md) | Internet radio, SD MP3 playback | Built; smoothness hardware-gated, known gap |
-| [ui-and-wizard.md](ui-and-wizard.md) | Tabs, first-boot wizard, BOOT, touch | Wizard verified in Step 0d gate; details hardware-gated |
+| [character-server.md](character-server.md) | Private character distribution server (Muse → gadget via Cloudflare) | Backend live (trial); character-service UI not in v1.5 BIN |
+| [ota-update.md](ota-update.md) | GitHub-release OTA (Settings → Software update) | Shipped; v1.1–v1.5 published, OTA from v1.2+, rollback gate fixed v1.4 |
+| [batch-flashing.md](batch-flashing.md) | Queue batch-flash pipeline for many boards | Delivered 2026-12-16; first Windows run pending |
+| [p4-board.md](p4-board.md) | Guition JC4880P443 ESP32-P4+C6 board target | Spike built 2026-12-13; hardware-gated |
+| [apps.md](apps.md) | Apps grid/framework, Radio/Mario/Raiden/Taiko/Flappy/Clock, idle autopilot | Shipped v1.5; board pass pending |
+| [clock-and-timer.md](clock-and-timer.md) | Clock/Timer app, NTP/TZ/manual, alarm, guest cameos | Shipped v1.5; sync/alarm board checks owed |
+| [rig-v2-beta.md](rig-v2-beta.md) | Rig framework v2 beta: held props + squash, v1 stable default | In firmware as beta opt-in; board pass pending |
+| [taiko-song-packs.md](taiko-song-packs.md) | Taiko SD song packs: format, loader, generic stage | Shipped; 3-2-1 wider windows v1.4; offset calibration owed |
+| [ui-and-wizard.md](ui-and-wizard.md) | Tiles, first-boot wizard + Ana introduction, BOOT, touch | Shipped v1.5; introduction power-cycle check owed |
 
 ## How to update
 

@@ -1,17 +1,27 @@
 # Marketplace House
 
-> **Status (2026-12-10, Step 1):** Step 0d (hotspot QR rendering and
-> phone join, audio heap fix, QR text fallback) was verified on
-> hardware on 2026-12-09. Step 1 adds "Joining…" termination — a
-> submit-armed ~40 s deadline with on-screen countdown, failure
-> reason, and same-name/password hotspot return, plus a keeper gate
-> so saved-but-wrong credentials are not retried under the retry
-> AP — and optional SDK-token entry on the setup-hotspot page
-> (token-only submit included; `token.txt` still works). Step 1 is
-> built and host-gated; hardware verification is still pending, and
-> it is not yet batch-verified across multiple boards. `wifi.txt` on
-> the microSD card root (line 1: your 2.4 GHz SSID, line 2:
-> password; reboot to import) remains an alternative Wi-Fi path.
+> **Status (2026-12-16, v1.5):** Latest release is
+> [v1.5](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.5)
+> (all builds: [Releases](https://github.com/hengtelin/marketplace-muse-house/releases)).
+> Tokenless FNK0104B / ES3C28P firmware with an Apps layer (Radio,
+> Mario, Raiden 雷霆战机, Taiko, Flappy, Clock/Timer), home
+> backgrounds (Classic / Seaside Day / Cozy Room / Office plus SD
+> packs in `/backgrounds/`), background actions (Cozy Room appends a
+> DDR action after the idle cycle; Office replaces the cycle with
+> only effortless / sweating / soul, 20 s each, 60 s total, then
+> muted idle autopilot), hotspot setup + file transfer, and GitHub
+> OTA from v1.2 onward. **v1.1-or-older must USB-flash once first**
+> (older builds cannot follow GitHub's download redirect). The
+> segmented four-file USB flash preserves Wi-Fi, token, pairing and
+> settings; the merged image at `0x0` spans NVS and **wipes** them
+> (first flash / recovery only). See "Just want to create
+> characters?" below for files, hashes and commands.
+>
+> OTA asset SHA256
+> `3aab88f3497bfe8e5f6494c1a9d86409a0fc7c67af73845d5e90bdac31dc5499`
+> (3,084,288 B); merged SHA256
+> `29bab339e37f7dd1041f4bdbaa6a5c414003ac86921d3c90b4e96e0a19d0c5fc`
+> (3,215,360 B).
 
 ## What is Marketplace House?
 
@@ -27,15 +37,55 @@ The gadget is an ESP32-S3 desk device (FNK0104B / ES3C28P board; see
 animated character it includes:
 
 - **Push-to-talk to Muse** — hold/press BOOT, speak, read the reply.
-- **Internet radio** — built-in ad-free MP3 streams, tap a station to play.
+- **Apps** (Home / Apps / Music / Settings tiles; only installed apps
+  are listed, one at a time, red ✕ Exit + BOOT) — **Radio** (internet
+  streams, character pane beside the utility stage, `LIVE` while
+  playing), full-screen games **Mario**, **Raiden 雷霆战机**,
+  **Taiko** and **Flappy** (Persona-5-style home with PLAY / AUTO
+  PILOT / INSTRUCTION, hide-and-peek avatar guides, STAGES / ENDLESS
+  where applicable, best scores in NVS; autopilot scores are not
+  recorded), and **Clock/Timer** (see below). After a full idle cycle
+  untouched, a random game runs muted on autopilot for 60 s.
+- **Taiko** — everything song-related lives on SD song packs
+  (`/music/taiko/<slug>/`); a built-in synthesized rhythmic-piano
+  song works with no card. Drag-scrollable big song rows, VOL 1–10,
+  and (v1.4+) wider 3-2-1 count-in windows.
+- **Clock/Timer** — Home shows the time top-left; the Clock app has
+  Clock and Timer modes with the avatar pacing beside the centred
+  display, manual / timezone / NTP time (first Wi-Fi connection each
+  boot auto-syncs NTP), a timer alarm that fires even if the app is
+  closed, and guest cameos.
+- **Home backgrounds** — Classic / Seaside Day / Cozy Room / Office
+  in Settings → Background (choice saved in NVS), plus your own SD
+  packs (`/backgrounds/<id>/bg.json` + `bg.rgb565`, raw 320×240
+  RGB565) that can declare appended idle actions (`ddr` /
+  `effortless` / `sweating` / `soul`, 3–30 s each, up to 6). Built-ins:
+  Cozy Room appends `ddr` 10 s after the full idle cycle; Office
+  replaces the cycle with only `effortless`, `sweating`, `soul`
+  20 s each (60 s total, then muted idle autopilot); Classic and
+  Seaside Day add none. See
+  [`docs/design/sd-backgrounds.md`](docs/design/sd-backgrounds.md).
 - **microSD MP3 player** — drop MP3s on the card and play them from the
   Music tab.
-- **Phone-friendly setup** — a first-boot wizard walks through pairing,
-  Wi-Fi, and character choice. Wi-Fi can be set up from your phone via a
-  hotspot QR code, or by putting a `wifi.txt` file on the microSD card.
-  Your Muse SDK token can be pasted on that same setup page, or go on
-  the card as `token.txt` — no token is ever baked into firmware (see
+- **Phone-friendly setup + file transfer** — the first-boot wizard
+  starts with Ana Bear's introduction, which reappears after a
+  power-cycle until you Skip or complete it; then token → Muse
+  pairing (which auto-connects Wi-Fi) → manual Wi-Fi only if there is
+  no pairing. The setup hotspot lands on a welcome page with separate
+  **Setup Wi-Fi** / **Setup Muse Token** / **File Transfer** pages
+  (captive popup once; copyable `192.168.4.1` link for a computer;
+  hotspot password fixed per device, not rotating). File Transfer
+  accepts `.mchar` characters, `.mp3`s and Taiko-pack `.zip`s, which
+  self-unpack to the SD card. Wi-Fi can also come from a `wifi.txt`
+  on the card, and your Muse SDK token from the setup page or
+  `token.txt` — no token is ever baked into firmware (see
   [`firmware/SD-TOKEN-HOWTO.md`](firmware/SD-TOKEN-HOWTO.md)).
+- **GitHub OTA** — Settings → Software update, from v1.2 onward
+  (v1.1-or-older: USB-flash once). A freshly installed image boots
+  pending-verify and is marked valid on the first health signal
+  (control WebSocket up, else Wi-Fi up with the main loop reached,
+  else a short stable local run), so a tokenless/unpaired unit does
+  not roll back. See [`docs/design/ota-update.md`](docs/design/ota-update.md).
 
 ## Characters
 
@@ -62,8 +112,8 @@ This repository is the Marketplace House project home:
 - The **contribution flow** (`characters/`, `CONTRIBUTING.md`) for adding
   your character to the shared firmware.
 
-Status: Step 1 built 2026-12-10, hardware verification pending; see
-the status note at the top.
+Status: v1.5 is the latest release (2026-12-16); see the status
+note at the top. Per-component design docs: [`docs/design/`](docs/design/README.md).
 
 **Deploying a customized character?** There are three ways —
 easiest is the prebuilt firmware plus a `.mchar` file on the
@@ -82,30 +132,62 @@ This is a hobby project, licensed under the Apache License 2.0 (see `LICENSE`) �
 
 You do **not** need ESP-IDF or a firmware build to create and try
 new characters. Flash the prebuilt tokenless firmware once, then
-iterate by dropping `.mchar` files on the microSD card and rebooting
-— no reflash per character.
+iterate by dropping `.mchar` files on the microSD card (or sending
+them via the hotspot File Transfer page) and rebooting — no reflash
+per character.
 
-- Prebuilt BIN: `muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin`
-  (2,953,216 bytes, SHA256 `53b715e8c5fc1c51bfeb461ee2bcd96164a351ebeaea0662968f4212bbf8db24`, tokenless — no SDK token inside)
-- Where to get it: download it from the
-  [step1-tokenpage-20261210 pre-release](https://github.com/hengtelin/marketplace-muse-house/releases/tag/step1-tokenpage-20261210)
+- Latest release: [v1.5](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.5)
   (all builds: [Releases](https://github.com/hengtelin/marketplace-muse-house/releases)).
-  It is a pre-release pending its final board check. The binary is
-  not committed to the git tree; to build from source instead, see
-  `firmware/FIRMWARE-INTEGRATION.md`. Verify the SHA256 above
-  before flashing.
-- Flash once (check your serial port first — it changes; do not use
-  `erase-flash` for updates, it wipes pairing and character choice):
+  The binaries are not committed to the git tree; to build from
+  source instead, see `firmware/FIRMWARE-INTEGRATION.md`. Verify the
+  SHA256 before flashing.
+- **Already on v1.2 or newer?** Update over Wi-Fi: Settings →
+  Software update → Check → Install. OTA writes only the inactive
+  app slot, so Wi-Fi, token, pairing and settings survive. After the
+  reboot, leave the gadget alone for about two minutes while the new
+  image marks itself valid (rollback health gate, see
+  [`docs/design/ota-update.md`](docs/design/ota-update.md)).
+- **On v1.1 or older?** USB-flash once first — older builds cannot
+  follow GitHub's download redirect, so OTA only works from v1.2
+  onward. Use the segmented command below to keep your setup.
+- **Segmented USB flash (preserves Wi-Fi/token/pairing/settings).**
+  Download `muse-gadget-fnk0104b-v1.5-bootloader.bin`,
+  `muse-gadget-fnk0104b-v1.5-partition-table.bin`,
+  `muse-gadget-fnk0104b-v1.5-ota-data.bin` and
+  `muse-gadget-fnk0104b-v1.5-ota.bin`
+  (OTA asset 3,084,288 B, SHA256
+  `3aab88f3497bfe8e5f6494c1a9d86409a0fc7c67af73845d5e90bdac31dc5499`),
+  then run (check your serial port first — it changes):
 
   ```
-  python -m esptool --chip esp32s3 --port COM4 --baud 460800 write_flash -z 0x0 muse-gadget-fnk0104b-tokenless-rig2-charpage-ana-sketchy-setup-step1-tokenpage-20261210-merged.bin
+  python -m esptool --chip esp32s3 -p COM4 -b 460800 --before default-reset --after hard-reset write-flash 0x0 muse-gadget-fnk0104b-v1.5-bootloader.bin 0x10000 muse-gadget-fnk0104b-v1.5-partition-table.bin 0x1d000 muse-gadget-fnk0104b-v1.5-ota-data.bin 0x20000 muse-gadget-fnk0104b-v1.5-ota.bin
   ```
 
+  These segments skip the NVS partition (`0x11000`–`0x1d000`, where
+  Wi-Fi, token and pairing live), so nothing there is erased.
+- **Merged image (first flash / recovery only).**
+  `muse-gadget-fnk0104b-v1.5-merged.bin` (3,215,360 B, SHA256
+  `29bab339e37f7dd1041f4bdbaa6a5c414003ac86921d3c90b4e96e0a19d0c5fc`)
+  written at `0x0` spans the NVS partition and **erases Wi-Fi,
+  token, pairing and settings**. Correction to earlier docs: a
+  merged reflash does *not* preserve them — use the segmented flash
+  or OTA for updates. `erase-flash` likewise wipes everything.
+- **Batch flashing many boards:** plug boards in one by one (up to
+  ~3 at once on a powered hub), unplug finished ones, and the queue
+  script keeps going with no confirmation clicks — it auto-detects
+  each ESP32-S3 and its MAC (an ESP32-P4 board is never mis-flashed),
+  does the segmented settings-preserving flash, logs every board to
+  `flash-batch-log.csv`, and skips MACs already flashed with the
+  same version (skips do not count toward the batch total; resume
+  with the remaining count). A failed board can be replugged to
+  retry without blocking the queue. See
+  [`docs/design/batch-flashing.md`](docs/design/batch-flashing.md).
 - Then create your character with the skill
   (`skill/character_creation/SKILL.md`), export it
   (`python3 firmware/sd-characters/export_mchar.py characters/<name> <name>.mchar`),
-  copy the `.mchar` to `/characters/` on the microSD card, reboot,
-  and double-tap its card in Settings → Character.
+  copy the `.mchar` to `/characters/` on the microSD card (or upload
+  it via hotspot File Transfer), reboot, and double-tap its card in
+  Settings → Character.
 - Your own Muse token is set up separately (setup-page token field
   or `token.txt` on the card — see `firmware/SD-TOKEN-HOWTO.md`);
   the prebuilt BIN contains nobody's token.
@@ -171,7 +253,7 @@ After phases 1–6 pass and the owner approves:
 2. Extend `firmware/port_avatar.py`: copy the new cycle + rig files, add the character to the rest-shape loop, add an enum value (append only — the enum value is the NVS value, so existing boards keep their saved character), and add one row to `S_CHARACTERS[]` with the owner's exact display name.
 3. Apply the SDK overlay to your SDK checkout (`rsync -a firmware/sdk-overlay/esp32/ <your-sdk>/esp32/`) — it carries the CMake sources, NVS clamp, settings character page, SD import, hotspot, and first-boot wizard. See `firmware/FIRMWARE-INTEGRATION.md` for what it implements.
 4. Run `MUSE_GADGET_SDK=<your checkout> python3 firmware/port_avatar.py`, build tokenless with your SDK's board build command, verify tokenless three ways, and report the `.bin` under a distinct versioned name with byte size + SHA256. State plainly what is still device-only (real screen rendering, tap targets, page-open time, frame time under load, reboot persistence).
-5. Flashing: use esptool `write_flash -z 0x0 <merged.bin>` on the board's serial port (check the port each time — it changes). A normal reflash preserves NVS (saved character, pairing); `erase-flash` wipes both — don't use it unless starting over.
+5. Flashing: check the board's serial port each time — it changes. For an update that keeps Wi-Fi/token/pairing/settings, use the segmented four-file flash (bootloader `0x0`, partition-table `0x10000`, ota-data `0x1d000`, ota `0x20000`) or GitHub OTA (v1.2+; v1.1-or-older USB-flash once). The merged image at `0x0` spans NVS and **wipes** Wi-Fi, token, pairing and settings — first flash / recovery only, as is `erase-flash`.
 
 Rig2 characters are idle-only in v1: baked eyes/smile in every mode, no talking mouth or listening eyes. Keep a talking fallback character (the SDF Mapupu path) selectable, and say so in the UI.
 

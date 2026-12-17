@@ -94,3 +94,14 @@ never hand-edit them.
 - `firmware/sdk-overlay/esp32/components/muse/muse_app.c`,
   `muse_audio.c` / `muse_audio.h` — boot ordering (display first,
   audio heap fix) and audio availability/degradation.
+
+## Design docs
+
+- `docs/design/README.md` — design-doc index, shape, push checklist.
+- `docs/design/*.md` — one doc per component (apps, clock/timer,
+  hotspot file transfer, batch flashing, OTA, SD backgrounds,
+  Taiko packs, wizard, Wi-Fi, token/pairing, character
+  engine/transfer/server, radio/SD music, boot/memory, P4 board,
+  Rig v2 beta); see the index for status per doc.
+- `docs/DEPLOY-CUSTOM-CHARACTERS.md` — three ways to deploy a
+  customized character.

@@ -1,6 +1,6 @@
 # Token and pairing
 
-Status: SD token import + setup-page entry (Step 1) built;
+Status: SD token import + setup-page entry shipped (v1.5);
 end-to-end pairing with a real token is hardware-gated. Firmware
 ships tokenless; no token is ever in this repo. User instructions:
 [../../firmware/SD-TOKEN-HOWTO.md](../../firmware/SD-TOKEN-HOWTO.md).
@@ -32,9 +32,10 @@ ships tokenless; no token is ever in this repo. User instructions:
   stops once tokens are required. Never ship units relying on it.
 - I4. Reset semantics are explicit: unpair keeps the stored
   token; factory reset removes it and clears the setup marker;
-  files on card re-import next boot. A normal reflash preserves
-  NVS (pairing + character); `erase-flash` wipes both — never
-  use it for updates.
+  files on card re-import next boot. OTA and the segmented
+  four-file USB flash preserve NVS (pairing + character); the
+  merged image at `0x0` spans NVS and wipes it, as does
+  `erase-flash` — neither is an update path.
 - I5. A tokened build is per-owner, explicit-consent only; token
   values never pass through chat or docs.
 
