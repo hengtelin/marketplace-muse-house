@@ -94,3 +94,13 @@ owed): resident Clock pager page + menu without a CLOCK entry
   tap opens the Timer/Alarm/Setting menu, as does the Apps
   card; swipe on the Clock tile does not open the menu;
   ring auto-open + tap-dismiss landing unchanged.
+
+## Reminder labels (v1.6.2-beta.2 beta)
+
+`unit.timer` start and `unit.alarm` set accept `label` (<=40
+chars, printable ASCII sanitized; see voice-actions.md). Timer
+label renders atop the Timer page (two wrapped lines) and under
+TIME UP!; alarm label on the Alarm page (one line, ellipsized)
+and under ALARM!, persisted in NVS (`alarm/label`). Timer label
+clears on cancel/configure/new unlabeled start. Ring headline
+moved up (y28) to fit label + TAP TO STOP above the avatar.

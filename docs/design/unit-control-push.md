@@ -20,8 +20,9 @@ app partitions or version state.
 | `file.put_url` | `url` (HTTPS, required), `sha256` (optional hex), `select` (optional bool), `kind` `"character"` (default) or `"background"` | installed kind/id/name/size/sha256, hot-reloaded, selected |
 | `unit.get_config` | — | volume, alarm_volume, brightness, night_mode, effective_brightness, night_active, sleep_s, speaker, mic_gain, character, background, alarm, timer, server state |
 | `unit.configure` | any of volume 0–100, alarm_volume 0–100, brightness 10–100, night_mode bool, sleep_s ≥0, speaker bool, mic_gain 0–36, character (built-in name/index or SD id), background (classic/seaside/cozy/office or SD id), timezone | full config after applying |
-| `unit.alarm` | `action` get/set/on/off/dismiss; set takes `time` "HH:MM" or hour/minute, `enabled`, `repeat` daily/once, `alarm_volume` | alarm + timer state |
-| `unit.timer` | `action` get/start/pause/resume/cancel/dismiss; start takes `seconds` 1–43200 or `minutes` 1–720 | alarm + timer state |
+| `device.guide` | — | concise guide: device, voice routing, labels, limits (beta.2) |
+| `unit.alarm` | `action` get/set/on/off/dismiss; set takes `time` "HH:MM" or hour/minute, `enabled`, `repeat` daily/once, `alarm_volume`, `label` <=40 chars | alarm + timer state incl. labels |
+| `unit.timer` | `action` get/start/pause/resume/cancel/dismiss; start takes `seconds` 1–43200 or `minutes` 1–720, `label` <=40 chars | alarm + timer state incl. labels |
 | `unit.server_autopair` | — | server state; pairing code while pairing |
 
 Remote alarm/timer (2026-12-19) ride the same Wi-Fi Noise

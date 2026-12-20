@@ -109,7 +109,10 @@ early can roll it back by design. Details:
 - `firmware/sdk-overlay/esp32/components/muse/` — the gadget
   firmware: UI pager (Clock | Home | Apps | Music | Settings),
   voice push-to-talk, apps/games, settings, OTA, hotspot setup,
-  SD import. Start from the component's design doc in
+  SD import. Voice-request routing (device.guide, timer/alarm
+  labels, snooze, capability roadmap):
+  [`design/voice-actions.md`](design/voice-actions.md).
+  Start from the component's design doc in
   [`design/`](design/README.md), not from the code alone.
 - `engine/` + `cycle/` — the Rig2 character engine and the
   ~238 s idle-cycle template. Character process:
