@@ -128,6 +128,13 @@ This repository is the Marketplace House project home:
   for firmware contributors: build/flash, simulation testing,
   independent review loops, memory/perf checks, the OTA self-check
   gate, and the beta-first release process.
+- The **Marketplace Muse House skill**
+  ([`skill/marketplace_muse_house/`](skill/marketplace_muse_house/SKILL.md))
+  that teaches a user's Muse to operate the gadget: origin-device
+  voice routing (timer/alarm/configure/status/appearance), spoken
+  reply path, bubble captions, beta/stable updates, safe flashing,
+  and troubleshooting. Point your Muse at it, or use the
+  "Teach your Muse" page on the project site.
 
 Status: v1.5 is the latest release (2026-12-16); see the status
 note at the top. Per-component design docs: [`docs/design/`](docs/design/README.md).
@@ -219,6 +226,7 @@ per character.
 
 - `HARDWARE.md` — the shared FNK0104B / ES3C28P board: pin map, display/touch notes, battery and microSD specs, memory budget, flashing, known quirks. Read it before touching board code or ordering parts.
 - `skill/character_creation/` — the character-creation process: brief, rest capture, demo + gates, adversarial review loop, owner approval, full cycle, firmware card.
+- `skill/marketplace_muse_house/` — the public operation skill for a user's Muse: voice routing, spoken replies, bubble captions, beta/stable, safe flashing, troubleshooting.
 - `engine/` — the generic Rig2 capture-warp engine and the sample characters: Mapupu (Chubby frame), Little Girl, Ana Bear, Sketchy Mapupu, plus the SDF Mapupu path in the cycle template.
 - `cycle/` — the 238.4 s idle-cycle template (dances, signs, songs, scenes) any character can be fitted into.
 - `samples/` — reference demo GIFs. (The initial GitHub import omits the sample GIFs and rest-preview PNGs; they are regenerable with the `engine/make_*.py` and `engine/render_generic.py` scripts.)

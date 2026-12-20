@@ -16,6 +16,10 @@ Related docs, read the one that matches your change:
   budget, flashing, quirks.
 - [`../firmware/FIRMWARE-INTEGRATION.md`](../firmware/FIRMWARE-INTEGRATION.md)
   — how the SDK overlay is wired into a firmware build.
+- [`../skill/marketplace_muse_house/SKILL.md`](../skill/marketplace_muse_house/SKILL.md)
+  — the public skill that teaches a user's Muse to operate the
+  gadget (voice routing, updates, flashing, troubleshooting).
+  Keep it in sync when commands or routing rules change.
 
 The short version of the whole workflow:
 

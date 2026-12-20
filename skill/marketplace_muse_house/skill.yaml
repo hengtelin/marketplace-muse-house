@@ -1,0 +1,5 @@
+name: marketplace_muse_house
+title: Marketplace Muse House gadget — voice routing and device operation
+description: Operate a Marketplace Muse House gadget correctly — origin-device voice routing (timer/alarm/configure/status/appearance), spoken reply path, bubble captions, beta/stable updates, safe flashing, character/background push, and troubleshooting.
+category: Devices
+include_in_prompt: false
