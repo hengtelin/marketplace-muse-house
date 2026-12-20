@@ -124,6 +124,10 @@ This repository is the Marketplace House project home:
   SD-loaded character.
 - The **contribution flow** (`characters/`, `CONTRIBUTING.md`) for adding
   your character to the shared firmware.
+- The **developer guide** ([`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md))
+  for firmware contributors: build/flash, simulation testing,
+  independent review loops, memory/perf checks, the OTA self-check
+  gate, and the beta-first release process.
 
 Status: v1.5 is the latest release (2026-12-16); see the status
 note at the top. Per-component design docs: [`docs/design/`](docs/design/README.md).
