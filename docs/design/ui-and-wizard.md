@@ -70,6 +70,60 @@ unit.configure accepts night_mode bool. Board check owed: Display
 page on device, 22:00/07:00 fade, alarm wake at night dim,
 maintenance splash full brightness.
 
+## Bubble1 trial 2026-12-20 (dialogue bubble + character anchor; not shipped)
+
+Lin: captions should be a real dialogue bubble, but the subtitle
+must not get bigger and logic must stay simple. On 320x240-class
+compact screens (ES3C28P/CoreS3) the caption band becomes one fixed
+bubble: x 40..308, y 33..63, warm off-white, dark text, stepped
+pixel tail at x 80 (no transform layer, per I6), 1px warm-grey outline. Same unscii_8
+font size, same 16x2 reply paging, same stage texts, same voice
+state machine; inner width 250 px fits 31 chars so stage/error
+captions do not truncate, longer single lines dot-truncate as
+before. For stability the bubble never resizes or moves between
+pages, and the character runs (550 ms smoothstep travel + 3 px
+bob, reversible mid-run from its current position) to a fixed
+left anchor (centre x 72) while any caption is up — listening
+transcript, sending, waiting, speaking pages, speaker-off
+reading (same caption path on these boards), error/status
+captions — then runs back to centre when the caption clears; the bubble reveals as the character nears the anchor (immediately if already there, e.g. barge-in), so the tail never points at empty space. One-line pages are vertically centred in the two-line bubble.
+Caption changes within a turn and barge-in keep the character at
+the anchor (no per-page jitter). Other layouts (round/full,
+small/tall) keep the previous caption band/reply page. Known
+pre-existing limit, unchanged: CJK captions render as `?` rows
+(unscii_8 has no CJK glyphs; muse_text_to_ascii). Board checks
+owed: run-over feel/ghosting in motion, tail vs ears/antenna per
+character, boot WAKING UP caption run, sleep/alarm/app
+interruption mid-turn, swipe away and back mid-reply.
+
+## Bubble2 / v1.6.2-beta.1 2026-12-20 (user vs character bubble; beta prerelease)
+
+Lin: keep the recognised question visible (it confirms what Muse
+heard), but distinguish whose words they are. The bubble gains an
+explicit owner set by the producer
+(`muse_state_set_caption_user`), never sniffed from caption text
+in the UI (listening errors and quote-led replies misattribute
+that way). User owner = live transcript while listening + final
+heard question (quoted): pale green fill, deep-green outline,
+stepped tail dropping at the right (x 272, toward the viewer), no
+tail to the character. Character/system owner = stage text
+(LISTENING/SENDING/WAITING), errors, and the speaking reply:
+bubble1 warm white, tail to the character. Owner sequence within
+a turn is monotonic (white stage -> green question -> white
+character): SENDING never overwrites a transcript already up, the
+heard question holds >=600 ms before WAITING replaces it, late
+HEARD after SENT/reply is ignored, and a saved note's words never
+take the user bubble. A long question shows its tail window
+(last ~28 chars, leading `...`), not dot-truncated beginning.
+Idle/system captions auto-clear after 5 s (audio-unavailable
+exempt) so the character is not pinned at the left anchor.
+Geometry, font, 16x2 paging, voice state machine unchanged from
+bubble1. Published as beta prerelease v1.6.2-beta.1 on Lin's go
+2026-12-20 (embedded 1.6.2-beta.1, tokenless, one *-ota.bin +
+segmented zip; stable devices never see it). Board
+checks owed: owner flips in a real turn, barge-in, long question
+tail, night green readability, idle caption clear + run back.
+
 ## Invariants
 
 - I1. Wizard must never trap the UI invisibly: layout before
