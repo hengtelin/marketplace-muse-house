@@ -46,3 +46,38 @@ Status: built + host-tested; device check pending. Format spec:
 | I3 | Tap-logic host test in build workspace — GAP: ship with parser tests. HARDWARE-GATED: scroll grid, single vs double tap, Done keep-current. |
 | R1, R4, I4, I5 | HARDWARE-GATED — sample `.mchar` sixth card, remove card → fallback + note, reinsert → restore, corrupt file skipped, wizard double-tap. |
 | I2 | Source review + manifest check (`characters/manifest.json` append-only). |
+
+## FACE TLV (2026-12-19, shipped v1.6.1)
+
+Skippable section 0x8001, 4 bytes: `face_style` u8 (0 arc happy,
+1 flat-bar deadpan happy) + 3 reserved zero bytes. Old firmware
+skips it (arc happy); exporter emits it only when the rig data sets
+`.face_style = 1`. No version bump.
+
+## FACE1 TLV (2026-12-19, shipped v1.6.1)
+
+Skippable section 0x8002, 4 bytes: version u8 = 1, flags u8
+(bit0 voice eyes, bit1 voice mouth), eye_role u8 (0 = sample the
+baked eye colour; 1..31 = palette role to stamp, declare C_IRIS
+only when trusted), reserved zero. Absent = legacy character:
+firmware must not stamp voice eyes/mouth (baked face + blink/
+happy/X only), regardless of firmware version. Old firmware skips
+the unknown skippable TLV. Exporter emits it only when the rig
+source declares `.face1_flags` (new characters default to
+declaring after five-state validation; legacy characters migrate
+one by one) and refuses a voice-mouth declaration when neither
+baked mouth pixels below the eyes nor a face-mask landmark exist.
+
+## Large ring eyes (face3, 2026-12-19, shipped v1.6.1)
+
+No `.mchar` format or declaration change. A baked eye drawn as a
+large iris-role ring/disc (13-18px, roughly square, centred on the
+eye landmark; Bangboo 15x15) is measured by the firmware as a
+connected component, so happy/blink/X erase the whole ring and
+stamp only the arc/curve/X in the sampled eye colour. Legacy
+characters with such eyes are fixed by firmware alone -- no
+re-export or re-push -- and the FACE1 opt-in above is unchanged:
+without a declaration they still get no voice eye/mouth stamps
+(baked face in listening/thinking/speaking, blink/happy/X only).
+Eyes outside the size/aspect/centroid envelope (e.g. tall big
+eyes) keep the previous fallback geometry.

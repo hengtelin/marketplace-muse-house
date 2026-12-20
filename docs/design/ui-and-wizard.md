@@ -3,11 +3,15 @@
 Status: shipped in v1.5; ghost2 display work and wave-as-first
 Home action shipped in v1.5.2 (2026-12-19). Wizard + tabs verified
 in the Step 0d hardware gate; introduction power-cycle, ghost2
-settled-vs-motion, and wave board checks owed.
+settled-vs-motion, and wave board checks owed. Trial
+(shipped v1.6.1, board check owed): 5-tile pager with
+resident Clock page (R6) and background-picker double-tap UX
+([sd-backgrounds.md](sd-backgrounds.md)); not in v1.6.0.
 
 ## Requirements
 
 - R1. Tiles: Home, Apps, Music, Settings (Radio lives in Apps).
+  Superseded by R6 in the 2026-12-19 trial.
   Settings holds Character picker, Background picker, Wi-Fi,
   Muse/token status, Software update, Setup guide re-run, reset.
 - R2. First-boot wizard starts with Ana Bear's introduction
@@ -29,6 +33,42 @@ settled-vs-motion, and wave board checks owed.
   native dance move, then the normal idle cycle; epoch is the
   first visible idle frame, not uptime). WAVE is a greeting, not
   part of the Taiko rotation.
+- R6. Shipped v1.6.1 (2026-12-19 trial): pager order is Clock |
+  Home | Apps | Music | Settings (5 tiles/dots); boot lands on
+  Home, and swiping right from Home reaches the resident Clock
+  page. That page is a pager tile, not the Clock app: it renders
+  the real Clock face (big time/seconds/AM-PM/date, selected
+  background, pacing avatar, ~15 fps), has no Exit (swipe back),
+  and tapping it opens the Clock app menu. See
+  [clock-and-timer.md](clock-and-timer.md) R8. The background
+  picker takes the character picker's double-tap UX (see
+  [sd-backgrounds.md](sd-backgrounds.md)).
+
+## Night1 trial 2026-12-20 (Display page + night mode; shipped v1.6.1, board check owed)
+
+Settings gains a Display page (brightness slider moved off Sound):
+user brightness 10-100% with live preview while dragging (preview
+shows the effective level, night dim included), a Night mode
+switch, and a Now status row (effective % + night/day/no-clock).
+Settings home Display row shows the effective % (plus "night"
+while dimmed). Night mode (Lin, 2026-12-20): when on, 22:00-07:00
+local time (picked timezone, DST via TZ rule) the backlight runs
+at half the user brightness, rounded, floor 5%; daytime restores
+the user value. Transitions fade at ~40%/s (boundary, toggle,
+timezone/manual/NTP changes all flow through the same per-frame
+effective-brightness computation in muse_ui update_sleep);
+slider preview and wake-from-sleep (touch/button/alarm) apply
+immediately at the effective level; sleep is still 0. An unset
+clock never dims (restored/manual/NTP times count as set);
+maintenance boot never dims (clock/TZ not loaded, update status
+stays readable); a normal night boot starts dimmed. Persisted in
+NVS (`night_mode`, default off); pure window/floor/fade math in
+muse_night.c, host-tested (tests/test_night_mode.py: boundaries,
+midnight wrap, floor, unset/disabled, fade). unit.get_config
+reports night_mode/effective_brightness/night_active;
+unit.configure accepts night_mode bool. Board check owed: Display
+page on device, 22:00/07:00 fade, alarm wake at night dim,
+maintenance splash full brightness.
 
 ## Invariants
 
@@ -70,3 +110,4 @@ settled-vs-motion, and wave board checks owed.
 | I3, I4 | HARDWARE-GATED — tap accuracy at screen corners, single-tap responsiveness, grid scroll vs double-tap select. |
 | R3, R4 | HARDWARE-GATED — BOOT on each tile; error captions plain + actionable. |
 | I6, R5 | Host harness: settled frame 0 px diff. HARDWARE-GATED — wizard/Home settled-clean vs motion-only tearing; wave is first Home action after boot. |
+| R6 | HARDWARE-GATED (trial) — boot lands on Home with 5 dots; swipe right to resident Clock and back; swipe-vs-tap discrimination on the Clock tile (a swipe must not open the menu, a tap must); wizard jump still lands correctly with the shifted pager; background-picker double-tap (see sd-backgrounds). |

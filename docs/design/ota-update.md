@@ -1,6 +1,7 @@
 # GitHub OTA update
 
-Status: shipped. Releases v1.1–v1.5 published 2026-12-16,
+Status: shipped; maintenance update mode shipped v1.6.1
+(maint1, below), shipped v1.6.1, board check owed. Releases v1.1–v1.5 published 2026-12-16,
 v1.5.1/v1.5.2 and v1.6.0 on 2026-12-19; **v1.6.0 is Latest**
 (OTA SHA-256 `8cb18ee0…`, 3,149,824 B). v1.5.2 fixed the
 OTA-check OOM (below); v1.6.0 streams the check and returns
@@ -211,6 +212,82 @@ checks still owed: a unit finds v1.6.0, an OTA completes and
 sticks past the rollback window (+ power-cycle), and a
 tokenless/unpaired unit keeps the new image (health gate).
 
+## Maintenance update mode (maint1, shipped v1.6.1)
+
+Evaluation. Three shapes were considered:
+
+- **Same-image minimal boot (implemented).** A one-shot NVS flag
+  (`maint_ota`) makes the next boot skip the tile UI build, apps,
+  audio, voice, input, BLE, Noise/VM session, alarm/clock and SD
+  import/character loading; only board+settings, the boot splash,
+  saved-Wi-Fi join and the existing GitHub OTA worker run. Deliverable
+  by ordinary OTA, no partition change, reuses the verified
+  check/digest/rollback machinery unchanged. Limit: it is the same
+  image, so a fault in early boot/board/display/Wi-Fi/OTA code itself
+  is not escaped, and static bss (below) is still reserved.
+- **Separate factory/maintenance partition image (deferred).** Flash
+  geometry would allow it without moving existing offsets (slots end
+  at 0x820000 of 16 MB), and it would survive a main image that
+  cannot boot its UI. But existing units cannot gain a partition by
+  OTA (the partition table is not OTA-updated), so it needs a USB
+  repartition per unit, a second signed image to build/test/release,
+  and boot-partition switching semantics of its own. Revisit only if
+  a shipped image ever strands units that USB cannot reach.
+- **In-place quiesce without reboot (rejected).** Stopping
+  apps/audio/BLE/Noise in the running image cannot un-fragment the
+  heap or un-hang a wedged UI task; the reboot is the point.
+
+User flow: Settings → Software update → **Maintenance update**. That
+single tap is the install confirm (I1 preserved): the gadget restarts
+into the minimal updater, joins a saved Wi-Fi network, checks GitHub,
+installs a newer release if one exists (progress % on the splash),
+and otherwise — up to date, no saved Wi-Fi, check/download failure —
+shows the reason for 10 s and restarts back into normal firmware.
+There is no touch input in maintenance; power-cycling exits safely.
+
+Invariants:
+
+- I10. Maintenance is one-shot and cannot loop. The request flag is
+  cleared at maintenance boot, before the sequence runs, so power
+  loss or failure at any point returns to a normal boot.
+- I11. Entering maintenance never rolls back a working image. The
+  request path (and maintenance boot itself) marks the running image
+  valid first: the user is looking at a working Settings UI, and
+  rebooting a `PENDING_VERIFY` image unmarked would revert it before
+  maintenance starts. The newly installed image still goes through
+  the normal three-signal health gate on its first normal boot.
+- I12. Maintenance sends no credentials. GitHub check/download is
+  unauthenticated as in R9; token/pairing/Noise never start, SD is
+  not imported or mounted, and NVS/SD settings survive exactly as in
+  R7 (only the inactive slot is written, digest gate unchanged).
+
+Memory budget (face1 base, linker map + known runtime claims;
+maintenance figures are claims avoided, board heap lines owed):
+
+| Pool | Normal | Maintenance |
+|---|---|---|
+| Flash image | 3,149,824 B of 4 MiB slot (1,044,480 B headroom) | same image; maint code +1,340 B text / +1,296 B rodata, bin still 3,149,824 B |
+| Static internal `.dram0.bss`+`.data` | 59,584 + 26,618 B | unchanged (linker-reserved) |
+| Static PSRAM `.ext_ram.bss` | 1,448,840 B | +192 B status buffer (1,449,288 B) |
+| Display bands (240-line double buffer) | ~307,200 B PSRAM | kept (splash/progress) |
+| Tile UI/apps/settings objects, previews | runtime, lazy pools | skipped |
+| Shared app framebuffer / SD background | 153,600 B each when open/loaded | skipped |
+| Audio DMA + voice tasks, BLE controller (~30 KB internal block), Noise/TLS/VM session | runtime internal + PSRAM | skipped |
+| OTA worker | 16 KB internal stack, 4 KB chunk, ~5.5 KB parser, HTTP/TLS buffers | same, but on an unfragmented heap |
+
+The win is not total bytes — static reservations do not move — it is
+contiguity and absence of competitors: no fragmented heap (the v1.5.1
+check OOM class), no playback/radio/session holding network, flash or
+RAM, and no UI task that can hang the update screen. Maintenance logs
+free + largest-block (internal and PSRAM) after Wi-Fi init and after
+joining, so the board check can replace this table's estimates.
+
+Known limits: alarm does not ring during maintenance (bounded by the
+download; the sequence always reboots); a saved Wi-Fi network is
+required (no hotspot/BLE provisioning in maintenance — fix Wi-Fi in
+normal firmware first); display failure still leaves serial logs as
+the only evidence.
+
 ## Tests
 
 | Invariant | Test |
@@ -223,4 +300,15 @@ tokenless/unpaired unit keeps the new image (health gate).
 | I6/R8 | `tools/check_ram_budget.py <build>/muse-gadget.map` on the trial build (numbers in the trial report) |
 | Rollback | **HARDWARE-GATED**: OTA a tokenless/unpaired unit, leave it >300 s, confirm it stays on the new version (health gate: WS up / Wi-Fi+main-loop / short stable run); a unit that never reaches the main loop within 300 s reverts |
 | Regression | Host: `tests.test_char_upload` + `tests.test_wizard_first_boot_contract` (32 tests) |
+| I10/I11/I12 maintenance | Host contract: `tests/test_maintenance_contract.py` (one-shot flag clear-before-run, mark-valid before restart, minimal-boot skips, confirm-tap entry). HARDWARE-GATED: Settings tap → splash progress → up-to-date returns normal; newer release installs and sticks; power-cycle mid-maintenance boots normal; heap lines logged. |
 | I9 release gate | Pre-publish self-check per I9 (discovery/version/download/digest/rollback/memory/tokenless); v1.6.0: 29/29 host tests. HARDWARE-GATED: one-unit OTA + stick check before group notice. |
+## Update channels (v1.6.1)
+
+- Settings > Software update > **Beta updates** switch, persisted in NVS (`ota_beta`), default off = **stable**.
+- Stable: only full releases (`vX.Y.Z`, GitHub prerelease flag off; a prerelease tag suffix such as `-beta.1` is also excluded even if the flag was forgotten).
+- Beta: full releases + prereleases; the highest valid version wins. Check scans the newest 10 releases (`per_page=10`, streamed parse), skipping drafts and invalid releases (no/multiple `*-ota.bin`, malformed digest, bad size/URL are never offered).
+- Ordering: `v1.7.0-beta.1 < v1.7.0-beta.2 < v1.7.0`; equal/lower is never offered, so switching beta -> stable never forces a downgrade — the gadget stays until a newer stable ships, and beta gadgets are offered that stable automatically.
+- Changing the channel clears any pending offer; install re-checks channel eligibility. Maintenance update uses the same check/install, so it respects the channel (settings getter falls back to NVS before init for the minimal boot).
+- Remote: `unit.get_config` -> `update_channel: "stable"|"beta"`; `unit.configure` accepts `update_channel` with those values only.
+- Publishing: stable = tag `vX.Y.Z`, full release, one `*-ota.bin` asset (+ optional `.sha256` manifest; GitHub digest is used when present). Beta = tag `vX.Y.Z-beta.N`, **prerelease flag on**, same asset convention, where X.Y.Z is the stable it leads to.
+- Future (not in v1.6.1): direct `unit.ota_url` install. Deliberately not shipped: it would bypass release discovery/channel filtering and needs its own digest/signature story (expected SHA-256 supplied out-of-band, HTTPS-only, same rollback gate) before it is safe to expose remotely.

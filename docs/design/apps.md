@@ -22,7 +22,10 @@ apps (one descriptor file each; logic in its own module)
   apps/app_raiden.c    -> muse_shmup.c   (full; pure, host-compilable)
   apps/app_taiko.c     -> muse_taiko.c   (full; SD song packs)
   apps/app_flappy.c    -> muse_flappy.c  (full)
-  apps/app_clock.c     -> muse_clock.c   (utility; Clock/Timer)
+  apps/app_clock.c     -> muse_clock.c   (utility; Timer/Alarm/
+                                          Setting menu — trial R16;
+                                          face is the resident
+                                          Clock pager page)
 ```
 
 The core includes no app header and names no app. An app includes
@@ -33,6 +36,7 @@ grid, other apps, or NVS.
 
 - R1. Tiles are Home / Apps / Music / Settings. Music stays top
   level (high frequency); everything else lives in Apps.
+  Superseded by R16 in the 2026-12-19 trial.
 - R2. The Apps grid is two columns of wide cards, single tap opens
   (badge left, name right — below-icon names were unreadable). Cards
   carry the app's own drawn icon (transparent over its colour
@@ -51,8 +55,11 @@ grid, other apps, or NVS.
   it at ~30fps, and routes input (press / pressing / release /
   gesture, screen + framebuffer coords + screen side).
 - R6. Every app screen has a visible red Exit button top right, so
-  nobody needs to know where BOOT is. BOOT also exits. An app may
-  ask the core to close by returning true from `on_input`
+  nobody needs to know where BOOT is. BOOT also exits. (Trial
+  R16: the resident Clock pager page is not an app screen and
+  has no Exit — swipe back; the Clock app menu keeps Exit.)
+  An app may ask the core to close by returning true from
+  `on_input`
   (in-panel EXIT on settlement pages).
 - R7. Minimizing a full-screen app (swipe where the app allows it,
   or talk) pauses it: no tick, no render, state kept, card shows
@@ -93,6 +100,14 @@ grid, other apps, or NVS.
   (v1.6.0, zeroed on open) instead of each owning one; only one
   app runs at a time (R3), so per-app buffers were pure resident
   cost. See [boot-and-memory.md](boot-and-memory.md) R5/I7.
+- R16. Shipped v1.6.1 (2026-12-19 trial, board check owed): pager
+  order Clock | Home | Apps | Music | Settings (5 tiles/dots,
+  boot lands on Home). The Clock tile is a resident page
+  rendering the real Clock face (no Exit, swipe back); tapping
+  it opens the Clock app menu (Timer/Alarm/Setting, no CLOCK
+  entry — [clock-and-timer.md](clock-and-timer.md) R8). Clock
+  stays an installed Apps card, opening the same menu; the
+  resident page does not make it a second app instance.
 
 ## Adding an app
 
@@ -164,6 +179,10 @@ don't special-case the app in the core.
   Mario swipe-pause/resume, Raiden steering, Taiko/Flappy/Clock,
   Exit/BOOT from each app, best score surviving reboot, idle
   autopilot smoothness.
+- HARDWARE-GATED (trial R16): 5-dot pager, boot lands on Home,
+  swipe right to resident Clock / swipe back, tap-vs-swipe on
+  the Clock tile, Apps Clock card opens the same
+  Timer/Alarm/Setting menu.
 - HARDWARE-GATED / GAP: the grid scrolls vertically beyond 9 cards
   (implemented, no 10th app yet); check tap-vs-scroll when the
   first app beyond one page lands.

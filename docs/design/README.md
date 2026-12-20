@@ -21,19 +21,20 @@ One doc per key component. Each doc has the same shape:
 | [token-and-pairing.md](token-and-pairing.md) | SDK token sources, pairing, reset semantics | SD + setup-page import shipped; real pairing hardware-gated |
 | [character-engine.md](character-engine.md) | Rig2 engine, frames, likeness/motion gates | Verified host-side; frame time hardware-gated |
 | [sd-characters.md](sd-characters.md) | `.mchar` loading, double-tap selection | Built + host-tested; device check pending |
-| [sd-backgrounds.md](sd-backgrounds.md) | Home backgrounds (built-ins + SD packs), append/replace actions | Shipped v1.5; remote/hotspot push + dance actions v1.6.0, board check owed |
+| [sd-backgrounds.md](sd-backgrounds.md) | Home backgrounds (built-ins + SD packs), append/replace actions, picker UX | Shipped v1.5; remote/hotspot push + dance actions v1.6.0, board check owed; double-tap picker v1.6.1, board check owed |
 | [character-transfer.md](character-transfer.md) | Phone → device character transfer (hotspot/LAN upload) | Built; shipped as hotspot File Transfer in v1.5 |
 | [radio-and-sd-music.md](radio-and-sd-music.md) | Internet radio, SD MP3 playback | Built; smoothness hardware-gated, known gap |
 | [character-server.md](character-server.md) | Private character distribution server (Muse → gadget via Cloudflare) | Backend live (trial); character-service UI not in v1.5 BIN |
 | [unit-control-push.md](unit-control-push.md) | Muse Wi-Fi push: file.put_url .mchar/background, unit config/alarm/timer, server autopair | Shipped v1.5.2, live-verified 2026-12-18; background/alarm v1.6.0 board check owed |
-| [ota-update.md](ota-update.md) | GitHub-release OTA (Settings → Software update) | Shipped; v1.6.0 Latest 2026-12-19, OTA from v1.2+, streaming check + release self-check gate |
+| [versioning.md](versioning.md) | Firmware version numbers: major/minor/patch, trials, release rules | Adopted 2026-12-20; v1.6.1 patch example |
+| [ota-update.md](ota-update.md) | GitHub-release OTA (Settings → Software update) | Shipped; v1.6.1 Latest 2026-12-20, OTA from v1.2+, streaming check + release self-check gate |
 | [batch-flashing.md](batch-flashing.md) | Queue batch-flash pipeline for many boards | Delivered 2026-12-16; first Windows run pending |
 | [p4-board.md](p4-board.md) | Guition JC4880P443 ESP32-P4+C6 board target | Spike built 2026-12-13; hardware-gated |
-| [apps.md](apps.md) | Apps grid/framework, Radio/Mario/Raiden/Taiko/Flappy/Clock, idle autopilot | Shipped v1.5; danmaku/side-hop v1.5.2, shared framebuffer v1.6.0, board pass pending |
-| [clock-and-timer.md](clock-and-timer.md) | Clock/Timer/Alarm app, NTP/TZ/manual, ring auto-open/party, guest cameos | Shipped v1.5; alarm/party v1.6.0, board checks owed |
+| [apps.md](apps.md) | Apps grid/framework, Radio/Mario/Raiden/Taiko/Flappy/Clock, idle autopilot | Shipped v1.5; danmaku/side-hop v1.5.2, shared framebuffer v1.6.0, board pass pending; 5-tile pager v1.6.1, board check owed |
+| [clock-and-timer.md](clock-and-timer.md) | Resident Clock page, Timer/Alarm/Setting menu, NTP/TZ/manual, ring auto-open/party, guest cameos | Shipped v1.5; alarm/party v1.6.0, board checks owed; resident Clock page v1.6.1, board check owed |
 | [rig-v2-beta.md](rig-v2-beta.md) | Rig framework v2 beta: held props + squash, v1 stable default | In firmware as beta opt-in; board pass pending |
 | [taiko-song-packs.md](taiko-song-packs.md) | Taiko SD song packs: format, loader, generic stage | Shipped; 3-2-1 wider windows v1.4; offset calibration owed |
-| [ui-and-wizard.md](ui-and-wizard.md) | Tiles, first-boot wizard + Ana introduction, BOOT, touch, ghost2, wave-first | Shipped v1.5; ghost2/wave v1.5.2, board checks owed |
+| [ui-and-wizard.md](ui-and-wizard.md) | Pager tiles, first-boot wizard + Ana introduction, BOOT, touch, ghost2, wave-first | Shipped v1.5; ghost2/wave v1.5.2, board checks owed; Clock\|Home\|Apps\|Music\|Settings pager v1.6.1, board check owed |
 
 ## How to update
 

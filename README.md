@@ -1,13 +1,20 @@
 # Marketplace House
 
-> **Status (2026-12-19, v1.6.0):** Latest release is
-> [v1.6.0](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.6.0)
+> **Status (2026-12-20, v1.6.1):** Latest release is
+> [v1.6.1](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.6.1)
 > — PSRAM optimization, background alarm/countdown with ring
 > auto-open + party, background remote push/hot-load and dance
 > actions, on top of v1.5.2 (ghost2 display, wave as first Home
 > action, unit control/file push, danmaku, side hop, OTA-check
 > OOM fix). Board verification of the v1.6.0 combination is still
 > owed; OTA one unit and confirm it sticks before group rollout.
+> v1.6.1 adds: Clock | Home | Apps | Music | Settings pager
+> with resident Clock page, character-engine fixes, opt-in
+> voice faces (Ana/Girl B2 squint-smile), maintenance update
+> mode, Settings > Display brightness + night mode
+> (22:00-07:00 half brightness), and a Stable/Beta update
+> channel (stable default, beta opt-in per device). Board verification owed;
+> OTA one unit and confirm it sticks before group rollout.
 > (all builds: [Releases](https://github.com/hengtelin/marketplace-muse-house/releases)).
 > Tokenless FNK0104B / ES3C28P firmware with an Apps layer (Radio,
 > Mario, Raiden 雷霆战机, Taiko, Flappy, Clock/Timer), home

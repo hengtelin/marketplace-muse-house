@@ -132,3 +132,12 @@ timeline), and SDF original Mapupu at 2x (analytic avatar +
 2x badge/sprout/face stamps, talk face preserved, no small moves,
 238.4s timeline). Flag off: v1 grid path and timeline unchanged.
 Board bench (face-frame ms) still owed before promotion.
+
+## 2026-12-19 engine fixes (shipped v1.6.1)
+
+Blink/grin/happy measured-geometry overlays, tall-capture excursion
+cap + ≤8px figure shift, gapfill cap 72 + M_PROP-consistent flood:
+see character-engine.md. Note the audit headline stands: this flag
+is already ON in the shipped ES3C28P build (v1.6.0); board bench /
+pass and per-SD sweep remain owed, and turning it off now would be
+a visible regression, not a rollback.

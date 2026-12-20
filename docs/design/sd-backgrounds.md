@@ -4,7 +4,9 @@ Status: shipped in v1.5 (2026-12-16) + host-tested (manifest
 parser, registry, built-in background actions); floor/foot and
 persistence board checks pending. Remote + hotspot background
 push with hot-load and dance-move action kinds shipped in
-v1.6.0 (2026-12-19), board check owed.
+v1.6.0 (2026-12-19), board check owed. Trial (2026-12-19, not
+published, board check owed): background picker takes the
+character picker's double-tap UX (below); not in v1.6.0.
 
 Drop a background pack on the microSD card, reboot, and it appears
 as a card after the built-ins (Classic / Seaside Day / Cozy Room /
@@ -149,6 +151,19 @@ even if it is the selected background). Muse push with
 `select:true` also selects + persists it; hotspot upload does not
 auto-select. Neither path runs while SD music is playing.
 
+## Picker UX (shipped v1.6.1)
+
+Settings → Background now matches the character picker
+([sd-characters.md](sd-characters.md) R3/I3); previously a
+single tap selected and stayed on the page. Single tap only
+highlights (green border); double-tap selects and returns
+Home; the page carries a "Double-tap to choose" note. Done
+selects the highlighted card, or keeps the current selection
+writing nothing — so a retained missing-SD-pack record (below)
+is preserved, not cleared. Scrolling/dragging cancels a
+pending tap, not the highlight. The selected card is distinct
+from the highlighted one: accent border + pressed background.
+
 ## Selection persistence
 
 The choice is saved by pack **id**, never by boot-local position:
@@ -158,8 +173,9 @@ Picking a built-in clears the SD record in the same commit, so an
 old selection cannot resurrect. If the saved pack is absent or
 invalid on a later boot, Home shows Classic, the record is kept,
 Settings names the missing pack, and the background returns when
-the pack does. The selection also applies to the Clock / Timer app,
-like the built-ins.
+the pack does. The selection also applies to the Clock / Timer app
+and (trial R8 in [clock-and-timer.md](clock-and-timer.md)) the
+resident Clock pager page, like the built-ins.
 
 ## Example
 
@@ -168,3 +184,12 @@ branch on the right, floor horizon at y=168, rug under the avatar's
 feet, appending `ddr` 10 s then `effortless` 10 s. Copy the
 `backgrounds/` folder to the SD card root and reboot; it appears in
 Settings → Background as "Sakura Room".
+
+## Tests
+
+- HARDWARE-GATED (trial picker UX): single tap highlights only
+  (green border, no selection change), double-tap selects +
+  returns Home, Done selects highlighted / keeps current
+  writing nothing (missing-pack record preserved),
+  scroll/drag cancels the pending tap but keeps the highlight,
+  selected (accent + pressed) vs highlighted stay distinct.

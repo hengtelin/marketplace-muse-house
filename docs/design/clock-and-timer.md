@@ -5,7 +5,9 @@ Alarm clock + remote alarm/timer + alarm volume and ring
 auto-open + ring party shipped in v1.6.0 (2026-12-19), board
 check owed. Timer TIME UP danmaku shipped in v1.5.2.
 Board checks owed: NTP sync, timer alarm, guest cameos, ring
-auto-open/party.
+auto-open/party. Shipped v1.6.1 (2026-12-19 trial, board check
+owed): resident Clock pager page + menu without a CLOCK entry
+(R8); not in v1.6.0.
 
 ## Requirements
 
@@ -15,6 +17,7 @@ auto-open/party.
 - R2. The Clock app has Clock and Timer modes. The selected avatar
   paces beside the centred time display, on the selected home
   background (floor at the avatar's feet, synced with Home).
+  Superseded by R8 in the 2026-12-19 trial.
 - R3. Time sources: manual set, timezone selection, and NTP. The
   first Wi-Fi connection each boot auto-syncs NTP; manual/TZ
   settings persist in NVS. Clock settings live off the main Clock
@@ -53,6 +56,18 @@ auto-open/party.
   are lazy PSRAM, freed when the ring ends or the app closes.
   TIME UP also carries the danmaku particle/fountain layer
   behind text and avatars (v1.5.2, [apps.md](apps.md) R14).
+- R8. Shipped v1.6.1 (2026-12-19 trial): the Clock face moves out
+  of the app onto a resident pager page left of Home
+  ([ui-and-wizard.md](ui-and-wizard.md) R6) — big
+  time/seconds/AM-PM/date on the selected background with the
+  pacing avatar (floor at its feet, synced with Home), ~15 fps,
+  no Exit (swipe back to Home); tapping the page opens the
+  Clock app menu. `MODE_CLOCK` (the face) exists only on that
+  resident page. The app menu drops its CLOCK entry: Timer /
+  Alarm / Setting only (rows y54/110/166, height 44; title
+  CLOCK with the current time top-right). The Apps-grid Clock
+  card opens the same menu. Ring auto-open is unchanged (R7):
+  tap dismiss still lands on Alarm (alarm) or Timer (timer).
 
 ## Invariants
 
@@ -73,3 +88,9 @@ auto-open/party.
   for halo/outline; ring from asleep / another app / a game and
   confirm Clock auto-opens with the party, Exit mid-ring does
   not bounce back, and tap dismiss lands on Alarm/Timer.
+- HARDWARE-GATED (trial R8): swipe right from Home to the
+  resident Clock face (time/seconds/AM-PM/date, selected
+  background, pacing avatar, ~15 fps), swipe back (no Exit);
+  tap opens the Timer/Alarm/Setting menu, as does the Apps
+  card; swipe on the Clock tile does not open the menu;
+  ring auto-open + tap-dismiss landing unchanged.
