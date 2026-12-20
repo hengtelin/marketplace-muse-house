@@ -1,8 +1,9 @@
 # UI and first-boot wizard
 
-Status: shipped in v1.5. Wizard + tabs verified in the Step 0d
-hardware gate; introduction power-cycle behaviour and fine details
-(tap targets, page-open time) hardware-gated.
+Status: shipped in v1.5; ghost2 display work and wave-as-first
+Home action shipped in v1.5.2 (2026-12-19). Wizard + tabs verified
+in the Step 0d hardware gate; introduction power-cycle, ghost2
+settled-vs-motion, and wave board checks owed.
 
 ## Requirements
 
@@ -24,6 +25,10 @@ hardware gate; introduction power-cycle behaviour and fine details
 - R4. Attention-grabbing behaviours off by default; errors say
   plainly what went wrong and what to do, with a self-serve
   escape.
+- R5. First visible Home idle action is WAVE (~4 s greeting,
+  native dance move, then the normal idle cycle; epoch is the
+  first visible idle frame, not uptime). WAVE is a greeting, not
+  part of the Taiko rotation.
 
 ## Invariants
 
@@ -44,6 +49,17 @@ hardware gate; introduction power-cycle behaviour and fine details
 - I5. A setup page always terminates in success or a failure
   reason with retry — never hangs silently (see
   [wifi-setup.md](wifi-setup.md) I1).
+- I6. Ghost2 display path (v1.5.2): full-height 240-line double
+  buffer (no 120-line boundary through the character/bubble),
+  no LVGL transform layers on wizard/Home (they re-rendered in
+  PSRAM and mixed phases), and a scoped settle repaint ~350 ms
+  after motion stops. Origin: setup-guidance and Home residual
+  ghosting reported 2026-12-17/18 — ILI9341 ~70 Hz scan vs a
+  30.7 ms full-screen SPI flush with no TE sync tears in motion;
+  ghost2 makes the settled frame clean (harness 0 px diff) but
+  cannot fully eliminate motion tearing without TE/faster SPI.
+  Do not reintroduce partial-height buffers or transform layers
+  on these screens to save RAM.
 
 ## Tests
 
@@ -53,3 +69,4 @@ hardware gate; introduction power-cycle behaviour and fine details
 | I1, R2 | HARDWARE-GATED — fresh NVS boot: wizard visible + swipeable, skips remembered, re-run from Settings, paired+Wi-Fi unit shows no wizard. |
 | I3, I4 | HARDWARE-GATED — tap accuracy at screen corners, single-tap responsiveness, grid scroll vs double-tap select. |
 | R3, R4 | HARDWARE-GATED — BOOT on each tile; error captions plain + actionable. |
+| I6, R5 | Host harness: settled frame 0 px diff. HARDWARE-GATED — wizard/Home settled-clean vs motion-only tearing; wave is first Home action after boot. |

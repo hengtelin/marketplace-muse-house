@@ -2,11 +2,17 @@
 
 Status: shipped in v1.5 (2026-12-16) + host-tested (manifest
 parser, registry, built-in background actions); floor/foot and
-persistence board checks pending.
+persistence board checks pending. Remote + hotspot background
+push with hot-load and dance-move action kinds shipped in
+v1.6.0 (2026-12-19), board check owed.
 
 Drop a background pack on the microSD card, reboot, and it appears
 as a card after the built-ins (Classic / Seaside Day / Cozy Room /
-Office) in Settings → Background. A pack can also declare
+Office) in Settings → Background. Muse can also push one over
+Wi-Fi (`file.put_url` with `kind:"background"`, see
+[unit-control-push.md](unit-control-push.md)) or the user can
+upload a background pack zip on the hotspot File Transfer page —
+both hot-load (or replace in place) with no reboot. A pack can also declare
 background-specific actions that play after the normal idle cycle
 while that background is selected. Built-ins: Cozy Room appends
 `ddr` 10 s after the cycle; Office replaces the idle cycle with
@@ -87,6 +93,7 @@ this background is selected. Each entry is
 | `effortless` | Effortless/working pose |
 | `sweating` | Sweating under pressure |
 | `soul` | Soul leaving the body |
+| `uma` / `paw` / `point` / `cheer` / `spin` / `bangboo` / `sidehop` / `wave` | The existing dance moves (same vocabulary as the Taiko dancer). Each is a 4 s phrase looped for the declared seconds; `wave` plays once then holds neutral. Rig2/SD characters render the exact pose; the SDF character approximates it. Example: a Sixth Street pack declaring `{"kind":"bangboo","seconds":10}` stands the character on that street doing the Bangboo wiggle after the idle cycle. |
 
 At most 6 actions. An entry with an unknown `kind`, a missing
 `seconds`, or `seconds` outside 3–30 is skipped on its own (the
@@ -102,7 +109,8 @@ replace-the-cycle mode in `bg.json`.
 
 - Packs are scanned once at boot, in the same SD mount as SD
   characters, before Settings resolves the saved selection.
-  Changing packs on the card needs a reboot.
+  Changing packs directly on the card needs a reboot; packs pushed
+  by Muse or uploaded via the hotspot hot-load instead (below).
 - At most 32 entries in `/backgrounds/` are examined; pack folders
   are validated in byte-wise folder-name order and at most **8
   packs** load. Extra packs are skipped with a note.
@@ -114,6 +122,32 @@ replace-the-cycle mode in `bg.json`.
   not exactly 153600 bytes; the id is reserved or duplicates an
   earlier pack; or memory runs out.
 - No `/backgrounds/` folder (or no card) is normal and silent.
+
+## Remote / hotspot install (hot-load)
+
+Two paths install a pack without removing the card or rebooting:
+
+- **Muse push**: `file.put_url` with `kind:"background"` downloads
+  a pack zip (≤256 KiB, HTTPS, optional SHA-256) containing
+  `bg.json` + `bg.rgb565` at the root, in `<id>/`, or in
+  `backgrounds/<id>/`. Any other file in the zip rejects it.
+- **Hotspot File Transfer**: upload a zip containing
+  `backgrounds/<id>/bg.json` + `backgrounds/<id>/bg.rgb565`
+  (the same tree form as the SD example zip; a bare
+  `<id>/bg.rgb565` stays a Taiko stage image, so the pair form
+  matters). Background packs can ride in a zip alongside song
+  packs / characters / songs.
+
+Both validate before storing (manifest parses, folder matches id,
+not reserved, image exactly 153600 bytes, 8-pack cap for new ids),
+store atomically to `/backgrounds/<id>/` (both files via tmp +
+backup hop; a failure restores the previous pair and installs
+nothing), then hot-load: a new pack appears in Settings →
+Background immediately; a pack whose id is already loaded is
+replaced in place (same slot, new picture/actions, Home repaints
+even if it is the selected background). Muse push with
+`select:true` also selects + persists it; hotspot upload does not
+auto-select. Neither path runs while SD music is playing.
 
 ## Selection persistence
 

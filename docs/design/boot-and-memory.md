@@ -1,7 +1,8 @@
 # Boot and memory
 
-Status: verified on hardware 2026-12-09 (Step 0d build). Board:
-see [../../HARDWARE.md](../../HARDWARE.md).
+Status: verified on hardware 2026-12-09 (Step 0d build). PSRAM
+optimization shipped in v1.6.0 (2026-12-19), board check owed.
+Board: see [../../HARDWARE.md](../../HARDWARE.md).
 
 ## Requirements
 
@@ -14,6 +15,17 @@ see [../../HARDWARE.md](../../HARDWARE.md).
   serial so predicted-vs-actual RAM can be checked.
 - R4. Large buffers live in PSRAM (8 MB); internal SRAM (~512 KB)
   is reserved for DMA, stacks, Wi-Fi/BLE/TLS working set.
+- R5. PSRAM is budgeted like internal RAM (v1.6.0): static PSRAM
+  bss plus runtime must leave contiguous headroom — total free is
+  not enough (a fragmented ~100 KB free once failed a 64 KB OTA
+  check allocation). One core-owned shared app framebuffer
+  (153,600 B, zeroed on open; Clock keeps its private background)
+  replaces per-app framebuffers; Settings previews and Taiko
+  pools allocate lazily on entry and free on exit; the OTA check
+  streams its JSON through a ~5.5 KB parser instead of buffering
+  it. Together these return ~1.6 MiB of static/idle PSRAM.
+  Health reporting includes largest free block (internal + PSRAM),
+  not just totals.
 
 ## Invariants
 
@@ -39,6 +51,13 @@ see [../../HARDWARE.md](../../HARDWARE.md).
   Origin: Step 0c black screen report.
 - I6. Zero-sum rule: freeing internal RAM for one subsystem must
   not starve another; check largest free block, not just total.
+- I7. No large always-resident pool for an occasionally-open
+  screen. Origin: by v1.5.2 static PSRAM bss was ~2.95 MiB
+  (Settings previews ~482 KiB, Taiko pools ~520 KiB, per-app
+  framebuffers ~750 KiB, rig ~520 KiB) and free PSRAM measured
+  ~102,824 B fragmented, so the OTA check OOMed on a ~10–15 KB
+  JSON. Lazy/shared allocation (R5) is the fix; re-adding a
+  resident pool needs a largest-block measurement, not a total.
 
 ## Tests
 
@@ -49,3 +68,4 @@ see [../../HARDWARE.md](../../HARDWARE.md).
 | I4 | GAP — proposed: host test with failing codec/I2S stubs asserting cleanup order + retry success. Today: code review + hardware caption check. |
 | I5, R1 | HARDWARE-GATED — cold boot: splash within ~1 s, face follows, no black screen. |
 | R2 | HARDWARE-GATED — boot with audio forced unavailable: face + caption, BOOT still works, no ERROR park. |
+| R5, I7 | Host: streaming OTA parser tests (21/21 + 3,000-payload fuzz, 0 mismatches). HARDWARE-GATED — health free/largest-block before-after on v1.6.0; open/switch/resume games + Clock, reopen Settings pickers, Taiko SD play/exit/reopen, live OTA check. |

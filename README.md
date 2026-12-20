@@ -1,7 +1,13 @@
 # Marketplace House
 
-> **Status (2026-12-16, v1.5):** Latest release is
-> [v1.5](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.5)
+> **Status (2026-12-19, v1.6.0):** Latest release is
+> [v1.6.0](https://github.com/hengtelin/marketplace-muse-house/releases/tag/v1.6.0)
+> — PSRAM optimization, background alarm/countdown with ring
+> auto-open + party, background remote push/hot-load and dance
+> actions, on top of v1.5.2 (ghost2 display, wave as first Home
+> action, unit control/file push, danmaku, side hop, OTA-check
+> OOM fix). Board verification of the v1.6.0 combination is still
+> owed; OTA one unit and confirm it sticks before group rollout.
 > (all builds: [Releases](https://github.com/hengtelin/marketplace-muse-house/releases)).
 > Tokenless FNK0104B / ES3C28P firmware with an Apps layer (Radio,
 > Mario, Raiden 雷霆战机, Taiko, Flappy, Clock/Timer), home
@@ -18,10 +24,10 @@
 > characters?" below for files, hashes and commands.
 >
 > OTA asset SHA256
-> `3aab88f3497bfe8e5f6494c1a9d86409a0fc7c67af73845d5e90bdac31dc5499`
-> (3,084,288 B); merged SHA256
-> `29bab339e37f7dd1041f4bdbaa6a5c414003ac86921d3c90b4e96e0a19d0c5fc`
-> (3,215,360 B).
+> `8cb18ee084b9644b057d6a325d14acf92b6421993d60d87ff0650f3dac5efa17`
+> (3,149,824 B); segmented zip SHA256
+> `12e8bca4e0d049fa7e0447ac764faa30a1f7b2ac4c2e7f6c0be308a93bffab5d`
+> (2,021,198 B).
 
 ## What is Marketplace House?
 

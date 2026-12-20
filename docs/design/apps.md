@@ -83,6 +83,16 @@ grid, other apps, or NVS.
   hide/emerge enter-exit animation. The home underlay pauses while
   it runs (rendering both was laggy) and the hint is opaque and
   time-boxed.
+- R14. Danmaku celebration layer (v1.5.2): DDR background action
+  and Timer TIME UP draw hearts/notes/stars particles plus a
+  sparkle fountain **behind** the figure and text (never over
+  faces or PERFECT!/TIME UP). Density/speed are tuned so the
+  character stays readable; see
+  [clock-and-timer.md](clock-and-timer.md) for TIME UP.
+- R15. Full-screen apps share one core-owned PSRAM framebuffer
+  (v1.6.0, zeroed on open) instead of each owning one; only one
+  app runs at a time (R3), so per-app buffers were pure resident
+  cost. See [boot-and-memory.md](boot-and-memory.md) R5/I7.
 
 ## Adding an app
 

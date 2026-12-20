@@ -1,7 +1,11 @@
 # GitHub OTA update
 
-Status: shipped. Releases v1.1–v1.5 published 2026-12-16; v1.5 is
-Latest. OTA works from v1.2 onward — **v1.1-or-older must USB-flash
+Status: shipped. Releases v1.1–v1.5 published 2026-12-16,
+v1.5.1/v1.5.2 and v1.6.0 on 2026-12-19; **v1.6.0 is Latest**
+(OTA SHA-256 `8cb18ee0…`, 3,149,824 B). v1.5.2 fixed the
+OTA-check OOM (below); v1.6.0 streams the check and returns
+~1.6 MiB PSRAM. The v1.6.0 combination was not board-tested
+before publish — board OTA confirmation is still owed (below). OTA works from v1.2 onward — **v1.1-or-older must USB-flash
 once** (the v1.1 build cannot follow GitHub's 302 download
 redirect). The rollback health gate (below) was fixed in v1.4
 after a v1.1 → v1.2 install reverted. Release ordering matters:
@@ -128,10 +132,17 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 - R7. Settings, character choice, pairing and tokens survive:
   OTA writes only the inactive app slot (NVS/SD untouched), and a
   failed attempt leaves the running firmware and boot slot as-is.
-- R8. Buffers in PSRAM (release JSON ≤64 KB, manifest ≤1 KB,
-  4 KB download chunk, status/release structs); the worker task
-  stack is internal RAM because `esp_ota_write` touches flash.
-  `.dram0.bss` stays under the RAM-budget ceiling.
+- R8. Buffers in PSRAM (manifest ≤1 KB, 4 KB download chunk,
+  status/release structs); the worker task stack is internal RAM
+  because `esp_ota_write` touches flash. `.dram0.bss` stays
+  under the RAM-budget ceiling. The release-list JSON is
+  **streamed** through a chunk-fed parser (~5.5 KB state, drain
+  capped), never buffered whole: the old ≤64 KB contiguous
+  buffer OOMed the check on a fragmented heap (free ~100 KB,
+  JSON only ~10–15 KB; observed on v1.5.1, interim 24/16 KB
+  fallback in v1.5.2, streaming in v1.6.0). Radio/SD stop before
+  the check. On ≤v1.5.1, an out-of-memory Check means restart
+  the gadget and check again immediately.
 - R9. Tokenless builds stay tokenless: OTA carries no credentials
   (public repo, unauthenticated API; rate limits surface as a
   plain retry message).
@@ -168,6 +179,25 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
   flashing a merged image into an app slot would not boot;
   the `*-ota.bin` suffix convention excludes `*-merged.bin`
   by construction.
+- I9. Release gate: before pushing any new firmware version to
+  GitHub, self-check and confirm it will not break OTA **to**
+  the new version (Lin, 2026-12-19 — an upgrade bug is
+  catastrophic for users). The check covers: discovery
+  (`per_page=1` newest-first, plain dotted tag, exactly one
+  `*-ota.bin`), version comparison (newer than every shipped
+  version, equal never re-offered), download (302 followed,
+  HTTPS→HTTP downgrade refused, digest verified before boot
+  switch, image fits the 4 MB slot), rollback health gate
+  (three signals, not WS-only), check-path memory (streaming
+  parser, largest-block headroom), and tokenless embedded
+  version matching the tag. Publishing is immediately visible
+  to every gadget — there is no gray release and a prerelease
+  does not hide from the gadget — so after publish, OTA one
+  unit first (Check → Install → new version shown → Check
+  "Up to date" → wait >5 min + power-cycle, no rollback)
+  before notifying the group. A UI-hang-class fault can be
+  marked valid and stick; that residual risk is stated, not
+  assumed away.
 
 ## Testing (historical trial + current checks)
 
@@ -175,9 +205,10 @@ The original two-build trial (flash an older embedded version,
 publish a newer prerelease, Check → Install → reboot → up to date,
 plus negative checks: no Wi-Fi, digest mismatch staged by replacing
 the asset after Check, radio stops on Install) is superseded by
-real releases v1.1–v1.5. Current board checks still owed: a v1.4
-unit re-searches and finds v1.5 (release-order fix), an OTA
-completes and sticks past the rollback window, and a
+real releases v1.1–v1.6.0. The v1.6.0 OTA self-check passed
+code/mechanism host tests (29/29) before publish. Current board
+checks still owed: a unit finds v1.6.0, an OTA completes and
+sticks past the rollback window (+ power-cycle), and a
 tokenless/unpaired unit keeps the new image (health gate).
 
 ## Tests
@@ -192,3 +223,4 @@ tokenless/unpaired unit keeps the new image (health gate).
 | I6/R8 | `tools/check_ram_budget.py <build>/muse-gadget.map` on the trial build (numbers in the trial report) |
 | Rollback | **HARDWARE-GATED**: OTA a tokenless/unpaired unit, leave it >300 s, confirm it stays on the new version (health gate: WS up / Wi-Fi+main-loop / short stable run); a unit that never reaches the main loop within 300 s reverts |
 | Regression | Host: `tests.test_char_upload` + `tests.test_wizard_first_boot_contract` (32 tests) |
+| I9 release gate | Pre-publish self-check per I9 (discovery/version/download/digest/rollback/memory/tokenless); v1.6.0: 29/29 host tests. HARDWARE-GATED: one-unit OTA + stick check before group notice. |

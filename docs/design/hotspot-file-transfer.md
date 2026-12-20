@@ -16,11 +16,15 @@ upload validation: [character-transfer.md](character-transfer.md).
   rotating), and SSID/password are shown in large type so a
   computer can join manually. Fastest first setup: computer joins
   the hotspot, enters token + Wi-Fi, then the phone Muse pairs.
-- R3. File Transfer accepts `.mchar` characters, `.mp3` music and
-  Taiko song-pack `.zip`s; uploads self-unpack/install to the SD
-  card (characters to `/characters/`, packs to
-  `/music/taiko/<slug>/`). Invalid files are rejected with a plain
-  reason and retry; storage is unchanged on reject.
+- R3. File Transfer accepts `.mchar` characters, `.mp3` music,
+  Taiko song-pack `.zip`s and background pack `.zip`s; uploads
+  self-unpack/install to the SD card (characters to
+  `/characters/`, packs to `/music/taiko/<slug>/`, backgrounds to
+  `/backgrounds/<id>/` from a `backgrounds/<id>/bg.json` +
+  `bg.rgb565` pair in the zip, hot-loaded into Settings →
+  Background with no restart; shipped v1.6.0). Invalid files are
+  rejected with a plain reason and retry; storage is unchanged on
+  reject.
 - R4. Every page terminates in success or a failure reason with
   retry — never a silent hang.
 - R5. Pages never echo a saved Wi-Fi password or token back, and
