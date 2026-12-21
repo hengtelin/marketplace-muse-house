@@ -249,3 +249,32 @@ Published as beta prerelease v1.6.2-beta.5 on Lin's go
 2026-12-20 (embedded 1.6.2-beta.5, tokenless, one *-ota.bin +
 segmented zip; stable devices never see it), including the
 beta.3 glitch/volume/Teach-QR fixes above.
+
+## Face-only mode / v1.6.2-beta.6 2026-12-20 (beta prerelease)
+
+Opt-in parametric face-only Home (`.mface`, see
+[face-only.md](face-only.md)): full-screen face, no body or
+background, for printed shells whose window provides the
+character. Three built-in presets (Electric Mouse shell_mascot
+calibrated for the 60x45 mm window with physical cheek discs,
+Mascot, Terminal); SD `/faces/*.mface` max 8; remote
+`file.put_url kind:"face"` hot-load/select. Legacy character
+Home unchanged unless a face is selected; picking a character
+leaves face mode. Voice expressions idle/blink/listening/
+thinking/speaking (mouth from audio level)/happy/sleep/error;
+idle autopilot off. The beta.5 right-column bubble shows with
+no run-left; the face shifts left/down and shrinks 18% while
+it is up so eyes/mouth clear it, shell-cheek alignment pauses.
+Character picker gains Face cards (single-tap highlight,
+double-tap select); Apps gains Face (beta) management app:
+list, expression preview, select, per-face alignment
+offset/scale/tint in NVS, delete SD face with confirm, red
+Exit + BOOT, drag scroll (seventh app: Apps grid scrolls).
+Board checks owed: shell alignment photo + tint, speaking
+bubble shift, picker in/out, Face app calibration/delete,
+SD/put_url, PSRAM in face mode (preview buffer 38,400 B
+resident from app build + ~2.5 KB BSS), OTA no rollback,
+alarm overlay. Published as beta prerelease v1.6.2-beta.6 on
+Lin's go 2026-12-20 (embedded 1.6.2-beta.6, tokenless, one
+*-ota.bin + segmented zip; stable devices never see it),
+stacked on beta.5.
