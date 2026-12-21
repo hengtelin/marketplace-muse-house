@@ -1,9 +1,9 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.8
-on Lin's go 2026-12-20 (embedded 1.6.2-beta.8, tokenless,
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.9
+on Lin's go 2026-12-21 (embedded 1.6.2-beta.9, tokenless,
 one *-ota.bin + segmented zip; stable devices never see it),
-stacked on beta.7 (clean face, top bubble, micro-expressions).
+stacked on beta.8 (encouragement phrases).
 
 ## What it is
 
@@ -212,3 +212,73 @@ only when the card is already mounted (the UI tick never mounts
 SD for a phrase), longer/non-ASCII lines skipped, never
 truncated mid-word. Fewer than ~8 custom lines will repeat
 obviously at 5-min cadence.
+
+### beta.9 face night follows system night mode
+
+Lin, 2026-12-20: the face was basically always sleeping in the
+evening. Root cause was independent clock weighting: micro-
+expressions used the quiet set, cheer phrases were suppressed,
+and long idle (>180 s) showed the sleep face whenever the clock
+said 22:00-07:00, regardless of the Settings night mode toggle.
+
+beta.9 removes that independent weighting. All three behaviours
+now share the exact backlight gate, `muse_night_active(enabled,
+clock_set, minute)`: quiet micro set (wink/side-glance/yawn/shy),
+cheer suppression, and long-idle sleep face happen only while
+night mode is enabled AND inside 22:00-07:00 AND the clock is
+set. Night mode off = daytime behaviour at any hour (full micro
+set, cheer every ~5 min, awake idle face at 22:42). Clock unset
+= no night, same as dimming. Screen sleep / sleep timer are
+unchanged and still own the dark screen.
+
+Sync state is visible: Settings > Display "Now" reads e.g.
+"50% night, face quiet" / "100%, face awake", and the Face app
+shows "Night: on, face quiet now" / "Night: on, face awake
+(day)" / "Night: off, face awake" under the cheer controls.
+
+### beta.9 Bangboo face preset + Face app polish
+
+Fourth built-in preset `bangboo` (profile 3, append-only) for the
+printed Bangboo front patch v12: 75x92 patch, window 63x51
+(x6..69, y30..81), bone-white hood pillars/top, orange scarf top
+y32 overlapping the window bottom ~2 mm, physical 01/STAFF/glove
+crosses below the window and ears above. The screen draws only
+the dark face panel inside the hood (warm grey bg, lime hollow
+ring eyes, no mouth; see revision below). No virtual scarf/01/STAFF/ears/hood/cheeks:
+cheek_mode is forced physical in the parser like shell_mascot,
+and micro cheek puff is suppressed. New flag RING_HOLLOW removes
+the ring centre dot for this preset only (terminal unchanged).
+Face app: clearer header/sections, night-sync label refreshes
+on open and per tick.
+
+Revised vs the original (Lin, 2026-12-21, ZZZ sticker language):
+warm grey face #2B2928, lime #AEEA00 ring eyes 66px dia / 11px
+ring at x104/216 y128, and NO mouth in any state (new
+MFACE_MOUTH_NONE; the original's mouth is scarf-hidden).
+Listening B: rings grow to 72px, gaze toward the speaker, three
+emphasis ticks pulse at the ear side (no phone/mic icon, no
+sound arcs). Speaking: rings scale/pulse with the audio
+envelope to 80px + outer pulse ring. Thinking gaze up-right +
+dots, happy arc eyes + music note, surprised 80px rings + !,
+dizzy spiral, love heart eyes, sleep shallow arc + Zz, error
+red X. Exporter profile defaults mirror the preset exactly
+(tools/muse/faces/bangboo.json).
+
+### beta.9 Settings A grouped headers + back hit area
+
+Settings home regrouped (Lin approved A): Muse & Connection
+(Wi-Fi/Muse/Bluetooth/Setup guide/Teach/File transfer),
+Appearance (Character/Face/Background/Display, distinct icons),
+Device (Sound/Sleep/Time/Battery), System (Software update,
+About version line), Power off separated by a spacer. Header +
+rows share a column box; home scroll position is saved on nav
+and restored on return; page ids/targets unchanged. Face row
+shows On Home/Off and opens the character/face picker.
+
+Back/Exit hit areas enlarged (feedback: hard to tap): Settings
+back 44x44 -> 72x56 + 12 px ext click (~96x68 hit; compact
+pages 80x64, ext 0 so row 1 is not stolen, top-left edge
+strip, arrow visual centred); Apps/Clock/Face core Exit
+72x30 -> 76x36 + 14 px ext click (~104x64). Swipe-right back
+and pager gestures unchanged; ext area stays in the header band
+so list rows below are not stolen.
