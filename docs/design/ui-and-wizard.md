@@ -124,6 +124,56 @@ segmented zip; stable devices never see it). Board
 checks owed: owner flips in a real turn, barge-in, long question
 tail, night green readability, idle caption clear + run back.
 
+## Bubble glitch / volume / Teach QR / v1.6.2-beta.3 2026-12-20 (folded into beta.5)
+
+Board report on beta.2 (Bangboo + Random Impact SD background,
+SPEAKING): the background showed a vertical seam and vertical
+misalignment, the character bubble looked blue, and no voice was
+heard at volume 20. Root causes: (1) run-to-anchor translated the
+whole 320 px canvas and the in-canvas background sampling did not
+compensate, so the background moved with the character and tore
+against the static layer at the canvas edge; fix compensates the
+background offset by the canvas translation (simulated 55,680 px
+misaligned -> 0), so only the character moves. (2) Warm-white
+bubble fill channel-swapped on the BGR panel to pale blue; fill is
+now neutral white/grey, swap-invariant. (3) Reply audio was
+streaming (SPEAKING fires on the first audio chunk) but slider 20
+passed straight to the codec at about -40 dB, inaudible in the
+house shell; slider 1-100 now maps to codec 38-100 (20 -> 50,
+about +15 dB), 0 still mutes, and audio write failures log
+speaker/volume. Settings gains a "Teach your Muse" page with a QR
+to the website Teach section, the single entry for user and Muse.
+PSRAM during speaking (~273 KB free) is TLS/audio buffers in use;
+idle recheck ~758 KB free, no leak evidence. Beta.3 was a
+candidate only; its fixes ship in beta.5. Board checks owed:
+seam-free speaking on SD background, white bubble, volume 20
+audible, QR scan, PSRAM health.
+
+## Bubble size / v1.6.2-beta.4 candidate 2026-12-20 (bigger page; superseded by beta.5, not published)
+
+Lin: the bubble should be bigger -- too few characters shown,
+paging too frequent. Font size unchanged. Options simulated at
+native 320x240 with real Ana/Bangboo frames on Random Impact:
+A 16x2 current, B 30x3 same width, C 30x4, D 34x3 wider (x16).
+UX reviewer chose B: same x/width/top (40..308, y33), height
+30 -> 41 px (bottom y74, tail clear of face; Ana ears clear,
+Bangboo antenna tips just touch). C (bottom y85) clips ears/head
+top; D is wall-to-wall banner for one page saved. The bubble was
+already wide enough for ~31 unscii_8 chars, so the page grows
+16x2 -> 30x3 mostly by using existing width. Pages overlap by a
+line, so a turn advances ~60 chars instead of ~16: a 240-char
+reply goes 17 -> 5 pages, 480 chars 34 -> 9 (about 3.5x fewer
+turns). Multi-line pages left-align at a fixed inset and
+top-anchor (eye start never moves); one-line stage/user messages
+stay centred. Page turn is delayed until speech is ~3/4 through
+the last line, so a 30-char line does not vanish as it starts
+being spoken. Long user questions wrap over up to three lines
+showing a ~87-char tail window. Speaker-off reading uses the
+same bubble/page. Chinese captions still render as `?` (font
+coverage, unchanged). Board checks owed: ear/antenna clearance
+per character, left-align feel, page-turn timing vs audio,
+night user-bubble hue, PSRAM health.
+
 ## Invariants
 
 - I1. Wizard must never trap the UI invisibly: layout before
@@ -165,3 +215,37 @@ tail, night green readability, idle caption clear + run back.
 | R3, R4 | HARDWARE-GATED — BOOT on each tile; error captions plain + actionable. |
 | I6, R5 | Host harness: settled frame 0 px diff. HARDWARE-GATED — wizard/Home settled-clean vs motion-only tearing; wave is first Home action after boot. |
 | R6 | HARDWARE-GATED (trial) — boot lands on Home with 5 dots; swipe right to resident Clock and back; swipe-vs-tap discrimination on the Clock tile (a swipe must not open the menu, a tap must); wizard jump still lands correctly with the shifted pager; background-picker double-tap (see sd-backgrounds). |
+
+## Bubble right column / v1.6.2-beta.5 2026-12-20 (beta prerelease)
+
+Lin: the bubble need not sit on top; it can be on the right.
+Variants simulated at native 320x240 (real Ana/Bangboo frames,
+Random Impact) against beta4 top 30x3 (268x41, 90 chars/page,
+~60 advance, 480-char reply 9 pages): right 20x5 / 20x6 / 18x8 /
+22x6 (x120) / 20x7 (x136..312, y33..118, 176x85, 140 chars/page,
+~120 advance, 480 chars 5 pages, 240 chars 3 pages). Independent
+UX review chose right 20x7, not close: character bbox max x110
+clears x136 by 26 px at rest (top bubble overlapped Ana ears /
+Bangboo antennae 2-6 px); motion-frame census Ana max x111,
+Bangboo max x127 (extreme frame, tail tip may brush). 22-wide
+rejected: only 10 px rest clearance, motion/SD characters collide.
+18x8 rejected: worst line breaks, 20% screen. Cost of 20-char
+lines: mid-phrase breaks more often; bubble covers 19.5% of the
+screen (background decoration, not the character). Fixes applied
+with the move: character tail larger, left-pointing at head height
+(y88); user tail larger, bottom toward viewer, never left; state
+label left-aligned above the bubble (y20, 4 px clear) while it is
+up, centred again after; paged speaking fixed full height, stage/
+short captions shrink to wrapped line count (stage text wraps
+instead of dot-truncating: NOTE SENT - WAITING FOR MUSE = 2
+lines); user question wraps 20 cols up to 6 lines tail window.
+Speaker-off dwell already proportional (14 chars/s reading pace,
+~8.6 s per page advance). Night dim is backlight-wide, all bubble
+owners dim together; green-at-night simulated readable. Board
+checks owed: tail vs motion/SD characters, status label on light
+backgrounds, shrink transitions, ASR partial rewrap feel, night
+green, PSRAM health.
+Published as beta prerelease v1.6.2-beta.5 on Lin's go
+2026-12-20 (embedded 1.6.2-beta.5, tokenless, one *-ota.bin +
+segmented zip; stable devices never see it), including the
+beta.3 glitch/volume/Teach-QR fixes above.
