@@ -278,3 +278,28 @@ alarm overlay. Published as beta prerelease v1.6.2-beta.6 on
 Lin's go 2026-12-20 (embedded 1.6.2-beta.6, tokenless, one
 *-ota.bin + segmented zip; stable devices never see it),
 stacked on beta.5.
+
+## v1.6.2-beta.7 (beta prerelease, stacked beta.6): clean face + top bubble
+
+From Lin's board photo of the shell face: shell background
+FFCB05 -> F2A81C (authored warmer/deeper so the panel lands on
+the Bambu Yellow shell, not neon green-yellow; tint + warm /
+- cool, +-8); eyes raised 20 px (y118), mouth raised 6 px
+(y182), nose between. Face-mode Home at idle is a clean face:
+clock, status row, setup guidance, page dots and icons hide;
+tap toggles the metadata overlay for 10 s (tap again hides),
+entering face mode reveals it 3 s. Voice states, dialogue
+bubble, ringing alarm/timer, pairing card and low battery stay
+visible. Face-mode dialogue uses a top bubble (x32..288,
+y33..74, 30x3, bottom tail) with the face centred/full size;
+character mode keeps the right-column 20x7 bubble and run-left.
+Paging and recognised-question wrap switch with layout;
+user/character owner styling preserved. Shell_mascot uses
+physical cheeks only: no virtual blush/puff/highlight in any
+expression. Idle micro-expressions (wink, puzzled, side glance,
+yawn, surprised, love, excited, dizzy, shy, determined) run
+1.8 s every ~22 s, strong set rare, night-quiet subset,
+blink-mask transitions; speaking mouth overrides. See
+[face-only.md](face-only.md). Board checks owed: colour photo
+in same light, tap metadata, setup-guidance hiding, micro
+frequency, top-bubble clearance, OTA no rollback.

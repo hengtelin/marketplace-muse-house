@@ -1,9 +1,7 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.6
-on Lin's go 2026-12-20, embedded version 1.6.2-beta.6, stacked
-on beta.5 (right-column bubble). Beta channel only; board
-checks owed (shell alignment/tint, PSRAM, OTA no rollback).
+Status: Phase 0+1 beta candidate, embedded version 1.6.2-beta.7,
+stacked on beta.6 (face-only mode). Not published.
 
 ## What it is
 
@@ -13,9 +11,9 @@ for printed shells whose window provides the character — the
 first preset, `shell_mascot` ("Electric Mouse", generic naming
 only), is calibrated for a 60x45 mm shell window with r10 mm
 cheek discs over the lower corners: eyes at design x108/212
-y138, mouth y188 (low and inward, clear of the discs), physical
-cheeks (screen draws none), filament-yellow background
-(`#FFCB05`, authored as plain RGB; the display path handles the
+y118, mouth y182 (clear of the discs), physical cheeks (screen
+draws none), filament-yellow background (`#F2A81C`, authored
+warmer/deeper as plain RGB; the display path handles the
 panel's BGR order and this buffer uses the same normal RGB565
 packing as the proven home-background buffer). Tint calibration
 absorbs filament/brightness mismatch on the real shell; one
@@ -38,7 +36,9 @@ selected and the previous character stays, never a broken
 screen. Unknown skippable TLVs (>=0x8000) are skipped; unknown
 critical sections, duplicates, trailing bytes reject. Per-state
 expression overrides (eye_open/gaze/brow/mouth_scale/
-cheek_alpha) are sparse with inherit sentinels. Calibration
+cheek_alpha) are sparse with inherit sentinels. For
+`shell_mascot`, cheek mode is physical-only: exporter and parser
+force `physical`, and cheek intensity is ignored. Calibration
 (offset x/y, scale, tint) is NVS state per face id, never in
 the file, so re-pushing does not clobber alignment.
 
@@ -79,11 +79,17 @@ when the quantised frame key changes. Voice states map to
 expressions: idle (blink 3.7 s + gaze wander), listening,
 thinking, speaking (mouth from smoothed audio level), happy
 (pet reaction), sleep (long idle / off), error (X eyes). Idle
-autopilot is disabled in face mode. The beta.5 right-column
-bubble (x136..312, y33..118, 20x7) shows immediately — no
-run-left; while it is up the face shifts left/down and shrinks
-(offset -44/+30, scale -18%) so eyes/mouth clear the bubble,
-and shell-cheek alignment pauses until it clears. Tap on the
+autopilot is disabled in face mode. Dialogue uses a top overlay
+bubble (x32..288, y33..74, 30x3, bottom tail to y84) instead of
+the character-mode right column: the face stays centred/full
+size, eyes/mouth clear the bubble, and shell-cheek alignment
+never pauses. Character mode keeps the beta.5 right-column
+20x7 bubble and run-left unchanged. Reply paging geometry
+switches with the layout (face 30x3, character 20x7); recognised
+questions wrap 30x3 in face mode and 20x6 in character mode.
+Owner styling is preserved: white character bubble with a
+bottom-centre tail toward the face, pale-green user bubble with
+a bottom-right tail toward the viewer. Tap on the
 face = pet/happy. Chrome text flips dark on light face
 backgrounds.
 
@@ -111,3 +117,58 @@ Authoring skill flow, hotspot `.mface` upload, FACE2 TLV
 embedding in `.mchar`, extras (whiskers/freckles), custom
 sprite eyes/mouth, Clock-page/alarm face replacement, night-dim
 floor for filament match.
+
+## beta.7 (stacked beta.6): shell colour, face position, clean face
+
+Lin's board photo (2026-12-20): screen yellow neon green-yellow
+(sampled hue ~54) against the Bambu Yellow shell (hue ~40),
+forehead huge, eyes low, mouth on the cheek line, and setup/status
+content floating over the face.
+
+- shell_mascot bg FFCB05 -> F2A81C (authored warmer/deeper; the
+  panel brightens/greens, so this lands on the shell). Tint
+  calibration redefined: + steps warm (green falls fastest),
+  - steps cool toward lemon, range +-8 (was +-5, wrong direction
+  for hue). Verify on board photo; one notch more orange only if
+  still green.
+- Eyes raised 20px (y138 -> y118), mouth raised 6px (y188 ->
+  y182), nose between (y150). Variants eye 0/12/20/28 x mouth
+  0/6/12 simulated in shell composite; reviewer chose 20/6:
+  eye-28 strands the nose / detaches from cheeks, mouth-12 makes
+  cheeks read as separate balls, mouth-0 has no bubble-shift
+  clearance.
+- Clean face: face-mode Home at idle hides clock, status row
+  (wifi/ble/battery), state/name (setup guidance), page dots and
+  button icons. Tap toggles metadata overlay for 10 s (tap again
+  hides); entering face mode reveals 3 s for discoverability.
+  Exceptions always visible: voice states, dialogue bubble,
+  ringing alarm/timer, pairing card, low battery (<=15%, not
+  charging). Tap is CLICKED-only, pager swipe never flashes it.
+  Metadata text is dark on light faces (contrast checked in sim).
+
+### beta.7 micro-expressions (idle variety)
+
+Parameterised params layer (eye_shape round/arc_b2/heart/star/
+spiral/x/half/wink, mouth_shape o/wave/flat/omega/open_smile,
+glyph ?/Zzz/sparkle/sweat, brow_asym, bounce_dy, cheek_puff).
+Idle scheduler: 1.8 s micro every 14 s bucket, hashed pick of
+wink/puzzled/side-glance/yawn/surprised/love/excited/dizzy/shy/
+determined; night (22:00-07:00, clock set) only wink/puzzled/
+side-glance/yawn. Blink-mask transition (eyes dip 180 ms at
+both ends). Speaking mouth_open overrides mouth_shape; micro
+only in idle. Sad/comfort deliberately excluded from idle
+(default off). Roadmap: authored per-face expression tables in
+.mface (eye_shape/mouth_shape/glyph overrides), terminal ASCII
+mapping (^^, **, @@, -_-), 150-250 ms morph between shapes,
+voice-triggered expressions (unit.action), cheek-puff scale on
+screen-cheek presets.
+
+Physical-cheek rule (Lin, 2026-12-20): a printed shell already
+provides the cheeks, so `shell_mascot` never draws virtual blush,
+cheek puff, or a cheek highlight in any expression. The exporter
+forces physical mode and drops authored cheek intensity; the
+parser normalises hand-crafted shell files to physical; parameter
+resolution and micro-expressions clear puff/alpha; and the
+renderer independently suppresses both regular screen cheeks and
+the puff overlay for physical/shell faces. Mascot (screen cheeks)
+and terminal (none) may still use the optional virtual puff.
