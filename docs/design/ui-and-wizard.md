@@ -303,3 +303,31 @@ blink-mask transitions; speaking mouth overrides. See
 [face-only.md](face-only.md). Board checks owed: colour photo
 in same light, tap metadata, setup-guidance hiding, micro
 frequency, top-bubble clearance, OTA no rollback.
+
+## v1.6.2-beta.8 (beta prerelease, stacked beta.7): encouragement phrases
+
+Face mode only: at idle the face occasionally says something
+kind in the top bubble (30x3) -- praise and emotional value
+first, gentle care, encouragement and a little humor. Default
+every ~5 min randomised 4-6 min, text only, tap dismisses,
+auto-hide 6 s. Pool of 28 built-ins across praise / care /
+encouragement / humor, shuffle-bag with category rotation;
+shell face includes "Pika Pika, don't work too hard" and
+"Pika! Remember to drink water" verbatim plus intermittent
+Pika decoration; terminal face uses terse "> " log voice.
+Quiet at night (22:00-07:00, clock set), during voice states,
+while an alarm/timer rings or a timer runs, asleep, off Home,
+or while another caption owns the bubble; first phrase one
+full interval after entering face mode. Two quick dismissals
+stretch the next interval x3 once. Face app controls: Cheer
+phrases On/Off, Every ~5/15/30 min, Show one now (NVS
+cheer_on / cheer_min, default on/5). Custom phrases via
+/sdcard/phrases.txt (one per line, <=60 chars, printable
+ASCII, max 32) replace the built-in pool when the card is
+already mounted. Character mode has no cheer phrases. See
+[face-only.md](face-only.md). Board checks owed: Show one
+now, tap dismiss, 6 s hide, 5-min cadence feel, night/timer
+quiet, Face app controls, OTA no rollback, PSRAM health.
+Published as beta prerelease v1.6.2-beta.8 on Lin's go
+2026-12-20 (embedded 1.6.2-beta.8, tokenless, one *-ota.bin +
+segmented zip; stable devices never see it), stacked on beta.7.

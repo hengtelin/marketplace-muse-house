@@ -1,7 +1,9 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1 beta candidate, embedded version 1.6.2-beta.7,
-stacked on beta.6 (face-only mode). Not published.
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.8
+on Lin's go 2026-12-20 (embedded 1.6.2-beta.8, tokenless,
+one *-ota.bin + segmented zip; stable devices never see it),
+stacked on beta.7 (clean face, top bubble, micro-expressions).
 
 ## What it is
 
@@ -172,3 +174,41 @@ resolution and micro-expressions clear puff/alpha; and the
 renderer independently suppresses both regular screen cheeks and
 the puff overlay for physical/shell faces. Mascot (screen cheeks)
 and terminal (none) may still use the optional virtual puff.
+
+### beta.8 encouragement phrases (praise / emotional value)
+
+The face occasionally says something kind in the top bubble at
+idle (Lin, 2026-12-20: "Pika Pika, don't work too hard",
+"remember to drink water", plus praise / emotional value
+overall). Default every ~5 min randomised 4-6 min (Lin's
+cadence), text only -- no voice option at this cadence, speaker
+setting untouched. Tap dismisses, auto-hide 6 s. Quiet at night
+(22:00-07:00 when the clock is set), during voice states, while
+an alarm/timer rings or a timer runs, asleep, off Home, or when
+another caption owns the bubble. First phrase comes one full
+interval after entering face mode, never on boot; the Face app
+has "Show one now" for discoverability/testing. Interaction in
+the last 30 s defers a due phrase 75 s; two sub-2 s dismissals
+in a row stretch the next interval x3 once ("not now" respected
+without a snooze UI).
+
+Pool: 28 built-ins across praise / care / encouragement / humor
+(praise weighted first: "You're doing great", "Proud of you",
+"You've got this", "Small steps count"...; care as invitations,
+not commands: "Sip of water?", "Shoulders down, sit tall").
+Shuffle-bag draw (every phrase once before reshuffle) with
+category rotation (never the same category twice in a row),
+because at 12/hour repetition is what turns kind into nagging.
+Shell face: Lin's two lines verbatim join the bag, plus ~50%
+intermittent "Pika!" decoration over the shared pool (every
+phrase would be catchphrase spam). Terminal: terse "> " log
+voice, no fake WARN/ERROR framing. Mascot: plain warm pool.
+
+Settings in the Face app: Cheer phrases On/Off, Every ~5/15/30
+min, Show one now (NVS cheer_on / cheer_min, default on/5).
+Custom phrases: /sdcard/phrases.txt, one per line, <=60 chars,
+printable ASCII, max 32 lines, replaces the built-in pool; read
+only when the card is already mounted (the UI tick never mounts
+SD for a phrase), longer/non-ASCII lines skipped, never
+truncated mid-word. Fewer than ~8 custom lines will repeat
+obviously at 5-min cadence.
