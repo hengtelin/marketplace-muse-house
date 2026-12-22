@@ -1,10 +1,10 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.12
-on Lin's go 2026-12-21 (embedded 1.6.2-beta.12, tokenless,
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.13
+on Lin's go 2026-12-21 (embedded 1.6.2-beta.13, tokenless,
 one *-ota.bin + segmented zip; stable devices never see it),
-stacked on beta.11 (Customize grids, Settings text, Electric
-Mouse eyes, spoken replies via audio.play_url).
+stacked on beta.12 (spoken replies without hosting via
+audio.play_data).
 
 ## What it is
 
@@ -384,3 +384,57 @@ push-to-talk/alarm stop, supersede, silence pacing yields.
 play_data as the preferred route. Board checks owed: full-size
 chunk ack over the relay, 24 kbps intelligibility, PTT stop,
 long reply chunk count.
+
+### beta.13 rigid bones, oneshot replies, Ana sway, cute idle
+
+Rigid ear/tail bones for SD characters: new skippable .mchar
+TLV 0x8004 RIGID_BONES (<=4 bones). A bone selects pixels out
+of the existing rest mask (mask values unchanged, still <=5)
+by mask+side+bbox and moves them as one rigid piece about its
+own pivot (parent root/pelvis/chest/head, gain, max angle, z
+-1/0/+1 behind/inline/over body). Ears sway independently; a
+tail painted M_BODY no longer shears with the spine bands and
+can sit behind the body. Old firmware skips 0x8004 and renders
+the exact legacy figure; unknown TLV version/count or malformed
+bones fall back/dropped, never reject the character. Exporter:
+`--rigid-bones bones.json`. No new heap allocation, +1,920 B
+static PSRAM. Flag: the firmware selector (mask+side+bbox)
+cannot yet reproduce the host cut-curve tail split exactly, so
+a Pikachu rigid .mchar is not yet end-to-end.
+
+audio.play_data oneshot: clips up to 8192 bytes compressed
+(~2.7 s at 24 kbps, most one-sentence replies) ride ONE invoke
+{action:"oneshot", data, caption} instead of begin/chunk/end,
+saving agent round-trip latency per saved invoke. Larger clips
+keep begin/chunk/end (128 KiB cap). Same busy/OOM rules:
+refused while a clip plays/queues, stops on push-to-talk/alarm,
+returns played_ms. One 8 KiB PSRAM buffer, freed on every path.
+
+Ana speaking (Lin, 2026-12-21): no in-place shake. Voice
+SPEAKING drops the level-driven bob / fast arm wave / foot step
+for a slow left/right sway (~4.5 s period, feet planted); the
+face-framework mouth floors at 0.30 open. Onboarding Ana drops
+the per-tap hop/wiggle for the same slow sway with four life
+sprite frames (mouth soft/open, blink, gaze), peek glance +
+blink, tiptoe breathing, greeting stretch + settle blink, and
+a ~12 s waiting loop (breathing, blinking, gaze at bubble with
+head tilt, small stretch/yawn).
+
+Cute home idle actions (Lin, 2026-12-21): six generic actions
+join the Rig2 home cycle (gaze wander with slow/double blink,
+breathing tiptoe, curious head tilt, overhead stretch, yawn
+with paw to mouth, tap wiggle), interleaved with the dance
+inserts. Every action enters/leaves at the same centre anchor
+with 0.6 s pose blends, no teleport; tapping her on Home blends
+into the wiggle reaction where she stands. Characters without
+parametric face capability keep their baked face; legacy poses
+render byte-identical.
+
+OOM/memory/perf gate (mandatory before every publish, Lin
+2026-12-21): evidence PASS-WITH-BOARD-PENDING against the
+beta.10 baseline (PSRAM free 572,932 B); static PSRAM delta
+rigid 1,920 B + Ana life frames 104,832 B, oneshot transient
+8 KiB, no per-frame allocation. Board checks owed: OTA
+beta.12->beta.13 sticks, health PSRAM, rigid wag/z-order, same
+card legacy on beta.12, full-size 8 KiB oneshot played_ms, Ana
+sway/mouth and cute action feel on device.
