@@ -1,10 +1,10 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.11
-on Lin's go 2026-12-21 (embedded 1.6.2-beta.11, tokenless,
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.12
+on Lin's go 2026-12-21 (embedded 1.6.2-beta.12, tokenless,
 one *-ota.bin + segmented zip; stable devices never see it),
-stacked on beta.10 (clean face, Customize app, Settings
-two-layer).
+stacked on beta.11 (Customize grids, Settings text, Electric
+Mouse eyes, spoken replies via audio.play_url).
 
 ## What it is
 
@@ -352,3 +352,32 @@ pipeline's silence pacing yields while a clip speaks so speech
 is not chopped. `device.guide` teaches the route; never claim
 spoken unless the call reports played. Board check owed:
 end-to-end audibility, caption/mouth, barge-in and alarm stop.
+
+### beta.12 spoken replies without hosting (audio.play_data)
+
+beta.11 `audio.play_url` works (board-verified 2026-12-21) but
+Muse must host each reply MP3; Muse built-in storage requires
+an approval card per upload with no standing approval, so every
+spoken reply costs a tap. beta.12 adds `audio.play_data`: the
+clip itself travels over the existing Wi-Fi Noise command
+channel — no hosting, no public link, no upload card.
+
+Compression: Muse compresses TTS output to mono 16 kHz MP3
+24 kbps, metadata stripped. Measured: a 2.36 s reply goes from
+59,108 B to 7,569 B (2 chunks); a 10 s reply is about 30 KB
+(7 chunks). Same minimp3 decoder, no new codec.
+
+Protocol: `begin {id, total, caption?}` -> `chunk {id, seq,
+data}` (base64, max 6144 chars = 4608 raw bytes, per-chunk ack
+`{next}`, strict sequence, duplicate of last seq acked
+idempotently, other seq errors `bad_seq`) -> `end {id}` async
+with the play_url result shape (played/stopped/superseded,
+played_ms). Assembly cap 256 KiB in PSRAM, expires 120 s after
+the last chunk; a new begin supersedes an unfinished assembly;
+`cancel {id}` drops it. Playback reuses the play_url player:
+SPEAKING + caption + mouth level, volume/mute respected,
+push-to-talk/alarm stop, supersede, silence pacing yields.
+`audio.play_url` remains as fallback; `device.guide` teaches
+play_data as the preferred route. Board checks owed: full-size
+chunk ack over the relay, 24 kbps intelligibility, PTT stop,
+long reply chunk count.
