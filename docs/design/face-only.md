@@ -1,9 +1,10 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.10
-on Lin's go 2026-12-21 (embedded 1.6.2-beta.10, tokenless,
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.11
+on Lin's go 2026-12-21 (embedded 1.6.2-beta.11, tokenless,
 one *-ota.bin + segmented zip; stable devices never see it),
-stacked on beta.9 (night sync, Bangboo face, Settings groups).
+stacked on beta.10 (clean face, Customize app, Settings
+two-layer).
 
 ## What it is
 
@@ -315,3 +316,39 @@ Settings becomes a two-layer menu: home lists four groups with
 summaries (Muse & Connection / Customize & Display / Device /
 System), each group page scrolls independently, Back returns to
 group/home, and pager swipe applies on the home layer only.
+
+
+### beta.11 Customize grids, Settings text, Electric Mouse eyes, spoken replies
+
+Customize is full-width: the companion ("with you") preview pane
+is removed. Character / Face / Background are two-column
+thumbnail grids again (thumbnail, name, check on the one on
+Home, SD tag, drag-scroll; single tap highlights, double-tap
+applies, or tap Use; apply stays in the grid so the check move
+is visible). Customize top level is three icon rows.
+
+Settings text audit: shorter group/row labels (Connection /
+Customize / Device / System), the Customize shortcut is a plain
+icon button with no summary text, long buttons/notes tightened,
+row values no longer squeeze labels into dots.
+
+Electric Mouse face: bigger Q-proportion eyes (about d13 mm vs
+physical cheeks d20 mm, ratio 1.5), wide apart and up/out,
+w mouth kept, physical cheeks still screen-drawn none.
+
+Spoken replies correction: the gadget has no built-in TTS and
+received no reply audio through beta.10; SPEAKING was silence
+frames pacing the reply caption (board-verified beta.10:
+caption + SPEAKING, chirp audible, no voice at volume 50).
+beta.11 adds `audio.play_url {url, caption}` over the Wi-Fi
+Noise channel: Muse synthesizes the reply, hosts the MP3 at an
+https URL, and calls it; the gadget downloads it whole (https
+only, redirects stay https, max 4 MiB / 180 s played), decodes
+with minimp3, resamples to 16 kHz mono, and plays at gadget
+volume (speaker-off = silent caption) with SPEAKING + caption
+and mouth level. Push-to-talk and alarm/timer stop it; a newer
+clip supersedes; refused while ringing or recording. The voice
+pipeline's silence pacing yields while a clip speaks so speech
+is not chopped. `device.guide` teaches the route; never claim
+spoken unless the call reports played. Board check owed:
+end-to-end audibility, caption/mouth, barge-in and alarm stop.
