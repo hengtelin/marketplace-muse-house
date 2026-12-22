@@ -372,8 +372,11 @@ data}` (base64, max 6144 chars = 4608 raw bytes, per-chunk ack
 `{next}`, strict sequence, duplicate of last seq acked
 idempotently, other seq errors `bad_seq`) -> `end {id}` async
 with the play_url result shape (played/stopped/superseded,
-played_ms). Assembly cap 256 KiB in PSRAM, expires 120 s after
-the last chunk; a new begin supersedes an unfinished assembly;
+played_ms). Assembly cap 128 KiB in PSRAM (OOM gate: begin is
+refused while a clip is playing/queued, so assembly never stacks
+on playback), expires 120 s after the last chunk and is reaped
+by a periodic timer; a new begin supersedes an unfinished
+assembly; `audio.play_url` start clears any assembly;
 `cancel {id}` drops it. Playback reuses the play_url player:
 SPEAKING + caption + mouth level, volume/mute respected,
 push-to-talk/alarm stop, supersede, silence pacing yields.
