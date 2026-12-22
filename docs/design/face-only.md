@@ -1,9 +1,9 @@
 # Face-only mode (`.mface`) — design
 
-Status: Phase 0+1, published as beta prerelease v1.6.2-beta.9
-on Lin's go 2026-12-21 (embedded 1.6.2-beta.9, tokenless,
+Status: Phase 0+1, published as beta prerelease v1.6.2-beta.10
+on Lin's go 2026-12-21 (embedded 1.6.2-beta.10, tokenless,
 one *-ota.bin + segmented zip; stable devices never see it),
-stacked on beta.8 (encouragement phrases).
+stacked on beta.9 (night sync, Bangboo face, Settings groups).
 
 ## What it is
 
@@ -282,3 +282,36 @@ strip, arrow visual centred); Apps/Clock/Face core Exit
 72x30 -> 76x36 + 14 px ext click (~104x64). Swipe-right back
 and pager gestures unchanged; ext area stays in the header band
 so list rows below are not stolen.
+
+### beta.10 clean face everywhere, Customize app, Settings two-layer
+
+Beta.9 feedback (Lin, 2026-12-21): Bangboo face seemed to have
+no hide-UI, the Face app menu was cluttered, and Settings
+group-snap scrolling jumped to the next group instead of
+scrolling within it. Root cause of the hide-UI report: the
+clean-face gate treated any dialogue bubble as an exception, so
+every cheer phrase (about every 5 min) brought clock/status/
+dots/state/speaker back for 6 s. The gate never differed by
+preset; cheer kept interrupting it.
+
+beta.10: clean face for all presets (metadata re-applied while
+clean, tap shows it 10 s; voice/system bubble, ringing,
+low-battery and pairing remain exceptions). A cheer bubble is
+not an exception: bubble only, metadata stays hidden through
+show/dismiss/auto-hide, and tap-dismiss has no metadata flash.
+
+Selection moves to one door: a Customize app pinned first in
+Apps with Character / Face / Background entries (list, preview,
+Use; Character Use exits face mode, Face Use enters face-only
+Home, Background includes SD packs). The separate Face app is
+deleted. Micro-tuning lives in Settings > Customize & Display
+submenus: Customize shortcut, Face alignment (pick face, live
+preview, offset X/Y, scale, tint, saved per face), Phrases
+(cheer on/off, about 5/15/30 min, show one now, night-sync
+label), Delete SD face, and Display. No duplicate selection
+door in Settings.
+
+Settings becomes a two-layer menu: home lists four groups with
+summaries (Muse & Connection / Customize & Display / Device /
+System), each group page scrolls independently, Back returns to
+group/home, and pager swipe applies on the home layer only.
