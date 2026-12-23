@@ -1,7 +1,9 @@
 # Character engine (Rig2)
 
 Status: verified host-side (rest identity, census, motion metric,
-reviewer loop); on-device frame time hardware-gated. Process:
+reviewer loop); on-device frame time hardware-gated. Beta.14
+adds KEYS2B-gentle idle keys + opt-in spiral error
+face (below; board check owed). Process:
 [../../skill/character_creation/SKILL.md](../../skill/character_creation/SKILL.md)
 — read it first; this doc is the invariant summary, not a
 replacement.
@@ -245,3 +247,52 @@ per-character phase. Phase 2 (emotion API, sad/surprised/sleepy/
 love) and phase 3 (authored .mchar overrides) not implemented.
 Board check owed: voice-mode faces on device, speaking mouth vs
 level, blink desync in alarm party.
+
+## KEYS2B-gentle + spiral error face (beta.14, board check owed)
+
+**KEYS2B-gentle** replaces the shared idle-cycle key table
+(`KEYS2` in `rig_cycle_engine.c`) with a denser, gentler
+choreography: intermediate anticipation/approach/micro-press/
+recover keys around bow, lean, hinge/grab, rise, catch, wave
+and stretch, reduced peak amplitudes (e.g. hip hinge
+-1.00 -> -0.36 sink with arm swing -1.15), breathing keys at
+rest, and `rigid_sway` now interpolated between keys like
+every other pose field (rigid ear/tail bones, 0x8004, follow
+the sway instead of stepping). Motivation: the old sparse
+keys made appendage roots and outlines flicker between poses
+on sticker/native characters. Host flicker metric for the
+gentle table: **1.241, gate <= 1.25** (host simulation only;
+device flicker/frame time still board-owed). Compatibility
+rule (Lin, 2026-12-22): any engine/system update must not
+break old logic — old `.mchar` files render through the same
+table with no format change, rest pose is unchanged
+(all-zero key at t=0 and at the 14.0 s loop seam), and
+characters without rigid bones keep the legacy figure.
+Regression evidence required before publish: old SD
+characters render unchanged apart from the gentler idle
+motion, census still 0, rest identity intact.
+
+**Spiral error face (Ana, opt-in)** — new skippable `.mchar`
+TLV `MCHAR_SEC_FACE_ERROR_STYLE = 0x8005` (ver u8 = 1,
+style u8: 0 legacy X, 1 spiral B, reserved u16 = 0).
+Built-in Ana declares `face_error_style =
+FACE_ERROR_SPIRAL_B`; SD characters opt in via the TLV.
+Error state (face 6) only, and only when the character also
+declares voice eyes+mouth (`face1_flags`): spiral ring eyes
+sized from measured baked-eye geometry with an orbiting core
+(opposite phase per eye, 1.2 s period, deterministic in t),
+brows lowered 1 px, wavy mouth (mouth stamp kind 4) — all
+stamped in head-local coordinates through the B_HEAD bone
+matrix, so they inherit head rotation/translation exactly
+like the legacy X stamp, never a screen-space overlay.
+Fail-closed: absent TLV, style 0, unknown version/style, or
+undeclared eyes/mouth all resolve to the exact legacy X-eye
+error and never reject the character; duplicate TLV or
+nonzero reserved rejects (structural). Old firmware skips
+0x8005 and renders legacy X. Soul (face 2) and every other
+character/state are untouched. Opt-in validation must
+confirm the brow band is plain face fill for that character
+before declaring spiral. Board check owed: Ana error face on
+device (orbit smoothness, brow band, head-motion tracking),
+plus an old `.mchar` without 0x8005 rendering legacy X
+unchanged.

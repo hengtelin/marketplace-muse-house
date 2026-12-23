@@ -1,8 +1,12 @@
 # Voice Actions — what the gadget does when you talk to it
 
-Status: routing skill + `device.guide` + timer/alarm labels in
-v1.6.2-beta.2 (published beta prerelease, board check owed). Capability roadmap
-below is design only unless marked shipped.
+Status: routing skill + `device.guide` + timer/alarm labels
+shipped v1.6.2-beta.2; spoken replies `audio.play_url`
+(beta.11), `audio.play_data` (beta.12, oneshot beta.13),
+on-device `audio.speak` + voice-turn deadline fix in
+v1.6.2-beta.14 (beta prerelease, board check owed —
+stable Latest stays v1.6.1). Capability roadmap below is
+design only unless marked shipped.
 
 ## Principle
 
@@ -44,6 +48,70 @@ one short clarifying question when time/target is ambiguous;
 confirm in one short spoken sentence; offline/BLE-only failure
 is reported honestly with a Muse-side fallback offer; relative
 changes read current config first.
+
+## Spoken replies (beta.11–beta.14)
+
+A voice reply is text on screen only unless Muse speaks it;
+never claim spoken unless the call returns played/played_ms.
+Route by what the firmware advertises, in this order:
+
+1. **`audio.speak` (beta.14, preferred when advertised)** —
+   on-device English TTS (SVOX Pico). Muse sends only
+   `{text, caption?}` (plain ASCII, ≤600 chars; caption
+   defaults to the text): no synthesis, hosting or upload
+   Muse-side. Engine code (~175 KB) is in the OTA image; the
+   en-US voice pack (~1.43 MB: `/tts/en-US_ta.bin` 650,668 B +
+   `/tts/en-US_lh0_sg.bin` 777,396 B) lives on the microSD
+   card and is lazy-loaded into PSRAM per utterance with a
+   1.1 MB engine arena (peak ≈2.53 MB), then freed — nothing
+   resident between utterances. Fail-closed preflight: peak +
+   256 KB reserve must fit free PSRAM with a ≥1.1 MB largest
+   block, else `tts_no_memory` before allocating anything.
+   Missing card/pack is `tts_resources_missing`, corrupt pack
+   `tts_resources_invalid`, no SD/TTS build
+   `tts_unavailable` — an OTA alone never breaks a gadget
+   that never got the SD pack. Any of those errors, or a
+   non-English reply, falls back to `audio.play_data`.
+   Refused `busy` while a clip plays/queues or a play_data
+   assembly is open, so the TTS peak never stacks on another
+   clip. OTA check/install quiesces speech first (stop + wait
+   for arena/resources freed, PSRAM logged) so TTS can never
+   starve an update; see `ota-update.md`.
+2. **`audio.play_data` (beta.12; oneshot beta.13)** — fallback
+   when `audio.speak` is absent or errors, and the route for
+   non-English replies. Muse synthesizes locally, compresses
+   (mono 16 kHz MP3), and sends base64 over the Noise command
+   channel: clips ≤8192 B in ONE invoke
+   `{action:oneshot,data,caption}`; larger clips
+   begin/chunk/end, cap 128 KiB assembled, chunk ≤6144
+   base64 chars, strict order with `next` acks, assembly
+   expires 120 s after the last chunk. Begin/oneshot refused
+   `busy` while a clip plays/queues (OOM gate). No hosting,
+   no upload, no per-reply approval card.
+3. **`audio.play_url` — legacy only (beta.11 and older).**
+   HTTPS-hosted MP3 (≤4 MiB / 180 s). Do not use it when
+   `audio.speak` or `audio.play_data` is available: hosting
+   via Muse built-in storage pops a per-reply permission card
+   that blocks the house conversation (2026-12-23 incident:
+   replies waited 51 s and ~19 min). Never upload/host a
+   reply MP3 on play_data-or-newer firmware.
+
+All three share one player: gadget volume (speaker-off =
+silent caption), SPEAKING state with caption, stop on
+push-to-talk or alarm, result returns when playback ends
+(played/stopped/superseded + played_ms).
+
+Voice-turn deadline (beta.14): a voice turn fails with
+NO REPLY FROM MUSE if no assistant text arrives within 60 s
+**and the agent is not busy**; while `agent_busy` the turn
+holds, bounded by a 180 s turn cap. Before beta.14 only
+typed turns were busy-exempt, so a tool-only voice action
+(device invoke + TTS + play_data, no assistant text yet)
+could succeed on the gadget and still show NO REPLY
+(2026-12-22 incident). Muse-side discipline is unchanged:
+action invoke first, speak/play_data second, final text
+last, no subagent delegation of the audio invoke, no
+unrelated tool calls in between.
 
 ## Capability design (voted roadmap, 2026-12-20)
 
@@ -93,10 +161,11 @@ never-by-voice), offline honesty.
 6. **Multiple timers/alarms** — id-keyed list with labels
    ("pasta timer", "laundry timer"), each ring shows its label.
    Bigger service change; NVS schema versioned.
-7. **Spoken ring label** — TTS is server-side; gadget cannot
-   speak the label offline. Display label (shipped) is the
-   local answer; Muse-side reminder can speak via bubble+audio
-   only while online.
+7. **Spoken ring label** — display label shipped; speaking it
+   locally became possible with beta.14 on-device
+   `audio.speak`, but ringing the label aloud is not wired
+   yet (alarm path does not call TTS). Until it is, the
+   display label is the local answer.
 
 ## Muse-side (no firmware)
 
@@ -123,10 +192,20 @@ never-by-voice), offline honesty.
 - Night: alarm volume is independent of voice mute; beeps and
   playback respect alarm/night settings.
 
-## Board checks owed (beta.2)
+## Board checks owed
 
-device.guide appears in describe and returns guide; timer label
-countdown/TIME UP layout (short, 40-char wrap, non-ASCII);
-alarm label persist across reboot; label cleared on cancel/new
-timer; voice end-to-end "remind me in 1 minute to test" rings
-with label; PSRAM health vs beta.1.
+Beta.2: device.guide appears in describe and returns guide;
+timer label countdown/TIME UP layout (short, 40-char wrap,
+non-ASCII); alarm label persist across reboot; label cleared
+on cancel/new timer; voice end-to-end "remind me in 1 minute
+to test" rings with label; PSRAM health vs beta.1.
+
+Beta.14: `audio.speak` end-to-end with SD pack (played_ms,
+caption, volume/mute, PTT/alarm stop); without pack returns
+`tts_resources_missing` and play_data fallback speaks;
+non-English reply routes to play_data; busy refusal while a
+clip plays; PSRAM free/largest before/after an utterance
+(arena+resources freed, nothing resident); OTA check right
+after speech quiesces and succeeds; voice action that runs
+tool-only past 60 s no longer shows NO REPLY, and a truly
+dead turn still fails by the 180 s cap.

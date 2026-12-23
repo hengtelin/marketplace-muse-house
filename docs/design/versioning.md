@@ -1,10 +1,14 @@
 # Firmware versioning
 
-Status: adopted 2026-12-20. Current release: v1.6.1.
+Status: adopted 2026-12-20. Current release: v1.6.1 (Latest,
+stable). Beta chain v1.6.2-beta.1–beta.13 published as
+prereleases 2026-12-20/21; v1.6.2-beta.14 followed as a
+beta prerelease 2026-12-23.
 
-Versions are `vMAJOR.MINOR.PATCH`. The GitHub tag, the embedded
-firmware version string, the release title, and the docs status
-line always match exactly, in plain `vX.Y.Z` form.
+Versions are `vMAJOR.MINOR.PATCH` (betas `vX.Y.Z-beta.N`).
+The GitHub tag, **both** embedded firmware version strings
+(below), the release title, and the docs status line always
+match exactly.
 
 ## What bumps what
 
@@ -52,15 +56,46 @@ ship.
 - Decide the bump **before** building, and set it in every tree
   that carries the version (SDK, overlays, docs, README status)
   so no artifact disagrees.
+- **Set both embedded version strings, before building.** The
+  binary carries two independent strings set by two
+  mechanisms: (1) app-descriptor version from
+  `esp32/version.txt`, and (2) GitHub-OTA version
+  `MUSE_FW_VERSION_STR`, set only via the `MUSE_FW_VERSION`
+  environment variable at build time (header default is the
+  last stable, e.g. `"1.6.1"`; confirm the
+  `MUSE_FW_VERSION override: <version>` line in the build
+  log). String 2 is what Settings shows, what the
+  `MuseGadget/<version>` User-Agent sends, and what OTA
+  compares against the tag. Beta.12/13 set only string 1 and
+  shipped reporting 1.6.1 to Settings/OTA (possible
+  self-re-offer; board verification owed). Post-build binary
+  check, stronger than a substring search (the app descriptor
+  alone satisfies that): `MuseGadget/<version>` present AND
+  `MuseGadget/<previous version>` absent AND no token strings.
+  Prefer the env override; do not also bump the header
+  default silently.
 - Exactly one `*-ota.bin` asset per release; the segmented USB
   zip is the second asset. The OTA checker rejects a release
   with zero or multiple OTA assets.
 - Before publishing: OTA self-check (discovery order, version
   comparison, redirect handling, digest gate, slot headroom,
-  rollback health gate, streaming check parser), design docs +
-  README status synced and pushed together, changelog/release
-  notes written, tokenless verified (empty token config, no
-  token strings in the binary), secrets scan clean.
+  rollback health gate, streaming check parser), **mandatory
+  OOM/memory/perf gate** (static delta; worst-case concurrent
+  allocation sum incl. superseded/pending/protocol copies;
+  timed buffers actually reaped, not lazily expired; PSRAM
+  free + largest block vs previous release with ~128 KiB and
+  OTA-parser headroom left after the worst case; OTA check
+  after exercising the feature at its cap; graceful
+  `out_of_memory` refusal), design docs + README status synced
+  and pushed together, changelog/release notes written,
+  tokenless verified (empty token config, no token strings in
+  the binary), secrets scan clean. The gate's evidence file
+  (`OOM-VALIDATION-v<version>.md`) ships in the release
+  package; **no evidence file, no publish** — the publish step
+  stops if it is missing or its hashes do not match the
+  assets. Full gate: `docs/DEVELOPER_GUIDE.md`. (Origin:
+  missed for v1.6.2-beta.12, 2026-12-21 — the publish brief
+  listed docs/OTA/hashes and nobody owned this step.)
 - OTA may skip versions: a gadget on any older OTA-capable
   release (v1.2+) updates directly to Latest. v1.1 or older
   needs one USB flash first.
@@ -101,5 +136,10 @@ ship together with v1.6.1.
   boot-slot switch, explicit on-device or owner confirmation,
   and the same rollback health gate as channel OTA.
 - Beta builds follow the same release rules: one `*-ota.bin`,
-  tokenless, OTA self-check, docs synced. A beta that breaks
-  OTA is as catastrophic as a stable that does.
+  tokenless, OTA self-check, OOM/memory/perf gate, docs synced.
+  A beta that breaks OTA — or OOMs the update check — is as
+  catastrophic as a stable that does. A beta may publish with
+  board-measured memory numbers pending only if the source
+  audit and headroom arithmetic pass against the last measured
+  device baseline and the pending measurements are named in
+  the release notes; stable requires the measured numbers.

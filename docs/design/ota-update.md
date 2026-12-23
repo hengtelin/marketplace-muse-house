@@ -1,13 +1,18 @@
 # GitHub OTA update
 
-Status: shipped; maintenance update mode shipped v1.6.1
-(maint1, below), shipped v1.6.1, board check owed. Releases v1.1–v1.5 published 2026-12-16,
-v1.5.1/v1.5.2 and v1.6.0 on 2026-12-19; **v1.6.0 is Latest**
-(OTA SHA-256 `8cb18ee0…`, 3,149,824 B). v1.5.2 fixed the
-OTA-check OOM (below); v1.6.0 streams the check and returns
-~1.6 MiB PSRAM. The v1.6.0 combination was not board-tested
-before publish — board OTA confirmation is still owed (below). OTA works from v1.2 onward — **v1.1-or-older must USB-flash
-once** (the v1.1 build cannot follow GitHub's 302 download
+Status: shipped; maintenance update mode + beta channel
+shipped v1.6.1 (below), board check owed. Releases v1.1–v1.5
+published 2026-12-16, v1.5.1/v1.5.2 and v1.6.0 on
+2026-12-19, **v1.6.1 is Latest** (2026-12-20; stable channel
+default). The v1.6.2 beta chain beta.1–beta.13 followed as
+GitHub prereleases 2026-12-20/21 (beta opt-in per device,
+stable unaffected); v1.6.2-beta.14 followed as a beta
+prerelease 2026-12-23. v1.5.2 fixed the OTA-check OOM (below); v1.6.0
+streams the check and returns ~1.6 MiB PSRAM. Board OTA
+confirmation that v1.6.1 sticks with no rollback is still
+owed (below) — do not claim it until observed. OTA works
+from v1.2 onward — **v1.1-or-older must USB-flash once**
+(the v1.1 build cannot follow GitHub's 302 download
 redirect). The rollback health gate (below) was fixed in v1.4
 after a v1.1 → v1.2 install reverted. Release ordering matters:
 the gadget reads the releases list newest-first, so an old
@@ -29,10 +34,11 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 1. Join the gadget to Wi-Fi (Settings → Wi-Fi) and keep it powered.
 2. Settings → **Software update**. The page shows the version this
    gadget runs (e.g. `1.5`).
-3. Tap **Check for updates**. The gadget asks GitHub for the newest
-   release of `hengtelin/marketplace-muse-house` — **prereleases
-   included** (GitHub's `/releases/latest` would hide them).
-   Nothing installs at this step.
+3. Tap **Check for updates**. The gadget asks GitHub for the
+   releases of `hengtelin/marketplace-muse-house` and picks
+   the newest valid one for its channel (stable by default;
+   beta prereleases only if Beta updates is on in
+   Settings → Software update). Nothing installs at this step.
 4. If a newer release exists, the page shows its tag and size and
    the button becomes **Install \<tag\>**. Tap it to confirm —
    that tap is the only way an install starts; there is no
@@ -48,26 +54,54 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 
 ## Design choices
 
-- **Channel**: `GET /repos/hengtelin/marketplace-muse-house/releases?per_page=1`
-  (list, newest first, prereleases included), with a
+- **Channel**: `GET /repos/hengtelin/marketplace-muse-house/releases?per_page=10`
+  (list, newest first, streamed parse), with a
   `User-Agent: MuseGadget/<version> (ESP32-S3; Marketplace House)`
   header (GitHub rejects requests without one) and
-  `Accept: application/vnd.github+json`. Only the newest release
-  is ever offered. Moving to a stable channel later means
-  switching to `/releases/latest` or filtering `prerelease=false`;
-  the UI already labels prereleases.
+  `Accept: application/vnd.github+json`. Since v1.6.1 the
+  gadget filters by update channel (stable default, beta
+  opt-in; see Update channels below): stable sees only full
+  releases, beta sees full releases + prereleases, highest
+  valid version wins. (Pre-v1.6.1 firmware read `per_page=1`
+  newest-first, prereleases included, which is why a
+  prerelease then reached every gadget.)
 - **Asset convention**: exactly one uploaded app-only asset named
   `*-ota.bin` per release; a second one refuses the release rather
   than guessing between them, and a still-uploading (`starter`)
   asset is never offered. The merged USB image is `*-merged.bin`
   and never matches. A companion `*-ota.bin.sha256` manifest asset
   is optional (see digest fallback).
-- **Version scheme**: an embedded constant
-  (`MUSE_FW_VERSION_STR`, e.g. `1.4`, shown in Settings) compared
-  against the release tag. The canonical tag is dotted numeric
-  (`v1.5`, `v1.10`, `v2.0`); a trial-channel build uses a
-  prerelease flag plus an `-rcN` suffix (`v1.5-rc1` orders above
-  1.4 and below the 1.5 release). Legacy spellings are normalised,
+- **Version scheme — two embedded strings, both must be set.**
+  The binary carries two independent version strings, set by
+  two different mechanisms; a release build must set **both**
+  to the release version before building (see
+  `versioning.md`):
+  1. **App-descriptor version** — `esp32/version.txt` in the
+     build tree (ESP-IDF embeds it in `esp_app_desc_t.version`,
+     read via `esp_app_get_description()`; build log:
+     `-- App "muse-gadget" version: ...`).
+  2. **GitHub-OTA embedded version** — `MUSE_FW_VERSION_STR`
+     (default `"1.6.1"` in `muse_github_ota.h`), overridable
+     only by the `MUSE_FW_VERSION` environment variable at
+     build time (confirm the `MUSE_FW_VERSION override: ...`
+     line in the build log). This is the string shown in
+     Settings, sent in the `MuseGadget/<version>` User-Agent,
+     and compared against the release tag.
+  Beta.12 and beta.13 set only string 1: their published OTA
+  binaries contain the beta version once (app descriptor) but
+  still report `MuseGadget/1.6.1`, so Settings/OTA comparison
+  on those builds see 1.6.1 and a beta device may be
+  re-offered the beta it already installed instead of
+  reporting up to date (board verification owed). Packaging
+  checks that only search for the version substring somewhere
+  in the binary do not catch this — the app descriptor
+  satisfies them. Post-build check: `MuseGadget/<version>`
+  present AND the previous version's `MuseGadget/...` absent.
+  Comparison: the embedded OTA string against the release
+  tag. The canonical tag is dotted numeric (`v1.5`, `v1.10`,
+  `v2.0`); beta builds use a prerelease flag plus a
+  `-beta.N` suffix (`v1.6.2-beta.14` orders above 1.6.1 and
+  below the 1.6.2 release). Legacy spellings are normalised,
   not compared as raw integer runs: the date-prefixed
   `v20261216.1.1` tag is version 1.1 (equal to an embedded 1.1, so
   no self-re-offer; older than 1.2+, so no downgrade offer), and
@@ -75,9 +109,7 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
   trial strings but never supersedes a dotted version, while a
   dotted version always supersedes a trial one. Equal versions
   are never "newer", even if spelled differently, so an installed
-  update cannot offer itself again. This is deliberately not the
-  app-descriptor version (`999.0.0`), which gates the Muse device
-  channel and must not move.
+  update cannot offer itself again.
 - **Digest source**: the GitHub API asset `digest` field
   (`sha256:<hex>`), verified against a streaming SHA-256 of the
   download **before** the boot partition switches. Fallback when
@@ -184,16 +216,22 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
   GitHub, self-check and confirm it will not break OTA **to**
   the new version (Lin, 2026-12-19 — an upgrade bug is
   catastrophic for users). The check covers: discovery
-  (`per_page=1` newest-first, plain dotted tag, exactly one
-  `*-ota.bin`), version comparison (newer than every shipped
-  version, equal never re-offered), download (302 followed,
+  (`per_page=10` streamed, channel filtering, plain dotted
+  tag, exactly one `*-ota.bin`), version comparison (newer
+  than every shipped version, equal never re-offered),
+  **both embedded version strings set** (`version.txt` app
+  descriptor AND `MUSE_FW_VERSION` OTA string;
+  `MuseGadget/<version>` present in the binary, previous
+  version absent — beta.12/13 shipped with the OTA string
+  still `1.6.1`), download (302 followed,
   HTTPS→HTTP downgrade refused, digest verified before boot
   switch, image fits the 4 MB slot), rollback health gate
   (three signals, not WS-only), check-path memory (streaming
-  parser, largest-block headroom), and tokenless embedded
-  version matching the tag. Publishing is immediately visible
-  to every gadget — there is no gray release and a prerelease
-  does not hide from the gadget — so after publish, OTA one
+  parser, largest-block headroom, speech quiesced), and
+  tokenless build. Publishing a stable release is immediately
+  visible to every gadget — there is no gray release; a
+  prerelease reaches only beta-opted-in devices — so after
+  publish, OTA one
   unit first (Check → Install → new version shown → Check
   "Up to date" → wait >5 min + power-cycle, no rollback)
   before notifying the group. A UI-hang-class fault can be
@@ -206,11 +244,14 @@ The original two-build trial (flash an older embedded version,
 publish a newer prerelease, Check → Install → reboot → up to date,
 plus negative checks: no Wi-Fi, digest mismatch staged by replacing
 the asset after Check, radio stops on Install) is superseded by
-real releases v1.1–v1.6.0. The v1.6.0 OTA self-check passed
+real releases v1.1–v1.6.1 plus the v1.6.2-beta.1–beta.13
+prerelease chain. The v1.6.0 OTA self-check passed
 code/mechanism host tests (29/29) before publish. Current board
-checks still owed: a unit finds v1.6.0, an OTA completes and
-sticks past the rollback window (+ power-cycle), and a
-tokenless/unpaired unit keeps the new image (health gate).
+checks still owed: a unit finds v1.6.1, an OTA completes and
+sticks past the rollback window (+ power-cycle) with a later
+check reporting up to date, a tokenless/unpaired unit keeps
+the new image (health gate), and whether a beta.12/13 unit
+(OTA string still 1.6.1) re-offers its own beta.
 
 ## Maintenance update mode (maint1, shipped v1.6.1)
 
@@ -312,3 +353,36 @@ the only evidence.
 - Remote: `unit.get_config` -> `update_channel: "stable"|"beta"`; `unit.configure` accepts `update_channel` with those values only.
 - Publishing: stable = tag `vX.Y.Z`, full release, one `*-ota.bin` asset (+ optional `.sha256` manifest; GitHub digest is used when present). Beta = tag `vX.Y.Z-beta.N`, **prerelease flag on**, same asset convention, where X.Y.Z is the stable it leads to.
 - Future (not in v1.6.1): direct `unit.ota_url` install. Deliberately not shipped: it would bypass release discovery/channel filtering and needs its own digest/signature story (expected SHA-256 supplied out-of-band, HTTPS-only, same rollback gate) before it is safe to expose remotely.
+
+## Beta.14: XIP off PSRAM + speech quiesce (board check owed)
+
+On-device TTS (`audio.speak`, see `voice-actions.md`) needs a
+~2.53 MB PSRAM peak per utterance (1.1 MB Pico arena + 1.43 MB
+SD voice-pack images), fail-closed preflight included. On
+beta.13 arithmetic (PSRAM free ~466 KB, largest block
+~425 KB) that cannot fit; the only consumer of that size is
+the XIP-from-PSRAM app image. Beta.14 therefore turns XIP
+off on the ES3C28P board overlay
+(`sdkconfig.muse-lcdwiki-es3c28p`:
+`CONFIG_SPIRAM_FETCH_INSTRUCTIONS`, `CONFIG_SPIRAM_RODATA`
+and `CONFIG_SPIRAM_XIP_FROM_PSRAM` all not set): the app
+executes/reads constants through the flash cache instead of
+a PSRAM-resident image copy, returning that PSRAM to the
+heap so the TTS preflight can pass. This is a system-wide
+performance trade (flash-cache execution vs PSRAM XIP), not
+a TTS-local change: frame time, radio/UI responsiveness and
+PSRAM free/largest after boot are board checks owed before
+any performance claim. If the preflight still cannot fit,
+`audio.speak` refuses `tts_no_memory` and Muse falls back
+to `audio.play_data`; OTA is untouched either way.
+
+OTA invariant with speech loaded: GitHub check, GitHub
+install, `device.ota` and the maintenance boot all call
+`muse_play_url_quiesce(10000)` before allocating
+parser/TLS/download buffers. It stops playback/speech,
+waits until the player is fully idle (Pico arena + SD
+resource images freed), and logs PSRAM free/largest before
+and after; on timeout the OTA attempt fails retryable
+rather than competing with a still-loaded engine. Speech
+can therefore never starve an update — including updating
+away from a bad build.
