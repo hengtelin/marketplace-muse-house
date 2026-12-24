@@ -3,7 +3,10 @@
 Status: adopted 2026-12-20. Current release: v1.6.1 (Latest,
 stable). Beta chain v1.6.2-beta.1–beta.13 published as
 prereleases 2026-12-20/21; v1.6.2-beta.14 followed as a
-beta prerelease 2026-12-23.
+beta prerelease 2026-12-23; v1.6.2-beta.15 (add-ons +
+update-menu redesign) followed as a beta prerelease
+2026-12-23, with the `addons-v1` pack release published
+immediately before it.
 
 Versions are `vMAJOR.MINOR.PATCH` (betas `vX.Y.Z-beta.N`).
 The GitHub tag, **both** embedded firmware version strings
@@ -74,9 +77,24 @@ ship.
   `MuseGadget/<previous version>` absent AND no token strings.
   Prefer the env override; do not also bump the header
   default silently.
-- Exactly one `*-ota.bin` asset per release; the segmented USB
-  zip is the second asset. The OTA checker rejects a release
-  with zero or multiple OTA assets.
+- Exactly one `*-ota.bin` asset per **firmware** release; the
+  segmented USB zip is the second asset. The OTA checker
+  rejects a firmware release with zero or multiple OTA
+  assets.
+- **Add-on pack releases are not firmware releases.** The
+  voice pack lives on a dedicated `addons-v1` release
+  (beta.15+): prerelease flag **on** (so it never becomes
+  Latest), no `*-ota.bin` asset ever, and it must never be
+  the newest release in the repo list — pre-v1.6.1
+  firmware reads only the newest release and would lose
+  update discovery, and channel-mode firmware spends one
+  of its `per_page=10` slots on it. Publish an add-ons
+  release only immediately before a firmware release in
+  the same session, then verify list order and that
+  Latest is still the stable firmware release. Pack
+  versioning is independent of firmware versioning; a new
+  pack needs a firmware bump to re-pin its URL/hashes
+  (phase 1). See addons.md I5.
 - Before publishing: OTA self-check (discovery order, version
   comparison, redirect handling, digest gate, slot headroom,
   rollback health gate, streaming check parser), **mandatory

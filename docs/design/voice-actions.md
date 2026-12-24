@@ -5,7 +5,9 @@ shipped v1.6.2-beta.2; spoken replies `audio.play_url`
 (beta.11), `audio.play_data` (beta.12, oneshot beta.13),
 on-device `audio.speak` + voice-turn deadline fix in
 v1.6.2-beta.14 (beta prerelease, board check owed —
-stable Latest stays v1.6.1). Capability roadmap below is
+stable Latest stays v1.6.1); v1.6.2-beta.15 (beta
+prerelease 2026-12-23) adds the add-on voice-pack
+install flow below. Capability roadmap below is
 design only unless marked shipped.
 
 ## Principle
@@ -67,7 +69,10 @@ Route by what the firmware advertises, in this order:
    resident between utterances. Fail-closed preflight: peak +
    256 KB reserve must fit free PSRAM with a ≥1.1 MB largest
    block, else `tts_no_memory` before allocating anything.
-   Missing card/pack is `tts_resources_missing`, corrupt pack
+   Missing card/pack is `tts_resources_missing` — on
+   beta.15+ that is also the trigger to offer installing
+   the voice pack as an add-on (see below) before falling
+   back. Corrupt pack
    `tts_resources_invalid`, no SD/TTS build
    `tts_unavailable` — an OTA alone never breaks a gadget
    that never got the SD pack. Any of those errors, or a
@@ -209,3 +214,45 @@ clip plays; PSRAM free/largest before/after an utterance
 after speech quiesces and succeeds; voice action that runs
 tool-only past 60 s no longer shows NO REPLY, and a truly
 dead turn still fails by the 180 s cap.
+
+## Voice-pack add-on install (beta.15)
+
+Beta.14 speak needs the SD voice pack copied by hand.
+Beta.15 lets the gadget download it itself as an add-on
+(see addons.md for the install pipeline, trust pin and
+consent rules). Voice flow:
+
+1. `audio.speak` returns `tts_resources_missing` and the
+   gadget advertises the `addon` command: Muse asks once,
+   in the reply, whether to install the voice pack
+   (~1 MB download to the SD card). No silent
+   auto-download, ever.
+2. On an explicit yes, Muse invokes
+   `addon {action:"install", id:"voice-en-us"}` on the
+   origin gadget — async, the invoke replies when the
+   install worker finishes (progress via
+   `addon {action:"status"}`) — then speaks the reply with
+   `audio.speak`. On no / no answer, it falls back to
+   `audio.play_data` for this and later replies and does
+   not nag every turn.
+3. Install errors are reported plainly (no SD card, no
+   space, no Wi-Fi, download/verify failed) and the reply
+   still lands via `play_data` — a failed install never
+   eats the answer. `busy` (speaking/recording/OTA in
+   flight) is not retried in a loop inside the voice
+   turn; the 60 s/180 s deadline discipline above still
+   applies, so keep the ask/install/speak chain short
+   and send final text last.
+4. "Remove the voice pack" / "what add-ons are
+   installed?" route to `addon {action:"remove"}` /
+   `addon {action:"list"}`
+   on the origin gadget, confirm-first for remove
+   (destructive-ish: re-download needed to undo).
+   `device.guide` advertises this flow so any owner's
+   Muse learns it without a skill update; the
+   `gadget_voice_actions` skill carries the same routing.
+
+Board checks owed (beta.15): speak → missing → ask →
+yes → install → spoken reply end to end; no → play_data
+fallback and no repeat nagging; install failure still
+delivers the reply via play_data; remove → fallback.

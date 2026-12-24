@@ -32,6 +32,7 @@ One doc per key component. Each doc has the same shape:
 | [p4-board.md](p4-board.md) | Guition JC4880P443 ESP32-P4+C6 board target | Spike built 2026-12-13; hardware-gated |
 | [apps.md](apps.md) | Apps grid/framework, Radio/Mario/Raiden/Taiko/Flappy/Clock, idle autopilot | Shipped v1.5; danmaku/side-hop v1.5.2, shared framebuffer v1.6.0, board pass pending; 5-tile pager v1.6.1, board check owed |
 | [voice-actions.md](voice-actions.md) | Voice-request routing (skill + device.guide), timer/alarm labels, capability roadmap | Skill live; guide/labels v1.6.2-beta.2 beta prerelease, board check owed |
+| [addons.md](addons.md) | Add-ons: gadget-downloaded SD packs (phase 1: English voice pack), pinned trust, install/OTA exclusion | Shipped v1.6.2-beta.15 beta prerelease 2026-12-23; board checks owed |
 | [clock-and-timer.md](clock-and-timer.md) | Resident Clock page, Timer/Alarm/Setting menu, NTP/TZ/manual, ring auto-open/party, guest cameos | Shipped v1.5; alarm/party v1.6.0, board checks owed; resident Clock page v1.6.1, board check owed |
 | [rig-v2-beta.md](rig-v2-beta.md) | Rig framework v2 beta: held props + squash, v1 stable default | In firmware as beta opt-in; board pass pending |
 | [taiko-song-packs.md](taiko-song-packs.md) | Taiko SD song packs: format, loader, generic stage | Shipped; 3-2-1 wider windows v1.4; offset calibration owed |

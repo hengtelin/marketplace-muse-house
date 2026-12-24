@@ -3,7 +3,10 @@
 Status: shipped in v1.5.2 (2026-12-19) and live-verified
 2026-12-18 (config read, avatar switch, `.mchar` push/select,
 background switch). Background push + remote alarm/timer shipped
-in v1.6.0, board check owed.
+in v1.6.0, board check owed. The `addon` command
+(list/status/install/remove/cancel) shipped in
+v1.6.2-beta.15 (beta prerelease 2026-12-23), board
+check owed.
 Related: [character-transfer.md](character-transfer.md),
 [character-server.md](character-server.md), [ota-update.md](ota-update.md).
 
@@ -24,6 +27,7 @@ app partitions or version state.
 | `unit.alarm` | `action` get/set/on/off/dismiss; set takes `time` "HH:MM" or hour/minute, `enabled`, `repeat` daily/once, `alarm_volume`, `label` <=40 chars | alarm + timer state incl. labels |
 | `unit.timer` | `action` get/start/pause/resume/cancel/dismiss; start takes `seconds` 1–43200 or `minutes` 1–720, `label` <=40 chars | alarm + timer state incl. labels |
 | `unit.server_autopair` | — | server state; pairing code while pairing |
+| `addon` (beta.15) | `action` list/status/install/remove/cancel (default list), `id` `"voice-en-us"` only (default); **no caller URL** — unknown params refused | list/status: add-ons with id, name, version, state (not_installed/installing/installed/removing/error/unavailable), installed/partial/busy/sd_present, progress_pct, bytes_downloaded/bytes_total, zip_sha256, per-file path/bytes/sha256/present; install/remove: async, reply on completion with the add-on snapshot + replaced/removed/cancelled, or a plain error code (unknown_addon/addon_busy/no_wifi/busy_playing/ota_busy/upload_busy/no_sd_card/sd_full/download_failed/invalid_package/timeout/cancelled/out_of_memory/…); cancel: signals the worker, replies at once; remove deletes only the known pack files |
 
 Remote alarm/timer (2026-12-19) ride the same Wi-Fi Noise
 channel: they need the gadget on Wi-Fi and registered to this
@@ -96,3 +100,27 @@ fire locally with no network.
   volume/character/background and persists; `unit.server_autopair`
   completes claim+auto-approve with no tap; already-connected unit
   returns connected.
+
+## Add-on command (beta.15)
+
+`addon {action:"install"}` is deliberately **not** a
+generalisation
+of `file.put_url`: it takes only an add-on id, never a
+caller-supplied URL or path. The one phase-1 add-on
+(`voice-en-us`) downloads from a URL pinned in firmware
+with pinned zip + per-file SHA-256, installs to SD
+`/tts/` via staging+rename, and refuses while music/
+speech plays or while an OTA check/install or hotspot
+upload is in flight (`busy_playing`/`ota_busy`/
+`upload_busy`); `file.put_url`/`audio.play_url` refuse
+`addon_busy` during an install. Known gap (beta.15):
+starting OTA during an install has no reverse refusal
+hook yet and may contend/fail retryably. Consent:
+Muse invokes it only after the user's explicit yes (or
+the user taps Install in Settings → System → Add-ons);
+never silently on first `audio.speak`. Full design,
+invariants and board checks: addons.md. Requirements
+R4/R5 and invariants I1/I5 above apply unchanged:
+bounded, secret-free, failure installs/changes nothing,
+and add-on commands cannot write outside their SD
+directories or touch firmware partitions.

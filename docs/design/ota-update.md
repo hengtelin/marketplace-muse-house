@@ -7,7 +7,12 @@ published 2026-12-16, v1.5.1/v1.5.2 and v1.6.0 on
 default). The v1.6.2 beta chain beta.1–beta.13 followed as
 GitHub prereleases 2026-12-20/21 (beta opt-in per device,
 stable unaffected); v1.6.2-beta.14 followed as a beta
-prerelease 2026-12-23. v1.5.2 fixed the OTA-check OOM (below); v1.6.0
+prerelease 2026-12-23, and v1.6.2-beta.15 followed as a
+beta prerelease 2026-12-23: update-menu redesign
+(Advanced + Recovery update + contextual OOM prompt)
+and add-on install (see addons.md and the Beta.15
+section at the end; board checks owed).
+v1.5.2 fixed the OTA-check OOM (below); v1.6.0
 streams the check and returns ~1.6 MiB PSRAM. Board OTA
 confirmation that v1.6.1 sticks with no rollback is still
 owed (below) — do not claim it until observed. OTA works
@@ -32,8 +37,12 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 ## User steps
 
 1. Join the gadget to Wi-Fi (Settings → Wi-Fi) and keep it powered.
-2. Settings → **Software update**. The page shows the version this
-   gadget runs (e.g. `1.5`).
+2. Settings → System → **Software update**. The page shows the version this
+   gadget runs (e.g. `1.5`). (Beta.15 layout: the System
+   page holds Software update / Add-ons / Power off;
+   Beta updates and Recovery update live under Software
+   update → Advanced — see Beta.15 below. Pre-beta.15
+   pages show Beta/Maintenance rows directly.)
 3. Tap **Check for updates**. The gadget asks GitHub for the
    releases of `hengtelin/marketplace-muse-house` and picks
    the newest valid one for its channel (stable by default;
@@ -386,3 +395,95 @@ and after; on timeout the OTA attempt fails retryable
 rather than competing with a still-loaded engine. Speech
 can therefore never starve an update — including updating
 away from a bad build.
+
+## Beta.15: Advanced + Recovery update + OOM prompt
+
+Shipped in v1.6.2-beta.15 (beta prerelease 2026-12-23).
+Board checks owed; stable Latest stays v1.6.1.
+
+The beta.14 update page stacks Version + Beta switch +
+status + Check/Install + Maintenance button + two long
+notes on one page. Beta.15 restructures, Settings UI
+only + one structured status field; no OTA protocol,
+partition, or minimal-boot logic change:
+
+- **Settings → System**: Software update (version +
+  status), Add-ons (see addons.md), Power off. No Beta
+  row, no Maintenance row.
+- **Software update** (normal): Version + channel, one
+  status line, one primary button (Check now /
+  Install <tag>), one quiet **Advanced** row at the
+  bottom showing `Beta off/on >`. No long notes here.
+- **Advanced**: Beta updates toggle; **Recovery update**
+  row ("Restart with minimal system"); one short note
+  (use only if a normal update keeps failing; settings
+  and pairing are kept) and, during transition, a small
+  "Formerly Maintenance update." line. Tapping Recovery
+  update opens a confirm state with the consent copy
+  below — it does not restart on first tap.
+- **OOM error state**: when check/install fails out of
+  memory, the error card replaces the status line and
+  the primary button becomes **Restart & update**, with
+  **Retry check** secondary. Copy states the consent
+  plainly: restarts minimal, installs a newer release if
+  found, settings kept. The user does not need to know
+  Advanced exists to recover. Non-OOM errors keep
+  Retry-only; Recovery stays reachable via Advanced.
+
+Naming: the user-facing feature is **Recovery update**
+(button in the OOM prompt: **Restart & update**), not
+"forced update" — it forces nothing: it still checks
+first, installs only a *newer* release on the selected
+channel, never downgrades, and the tap is explicit
+consent (I1 preserved; that one tap authorises
+check+install-if-newer, which the copy says). It is also
+not "maintenance" on screen (jargon; says nothing about
+when to use it). "Maintenance" stays the internal/docs
+alias for one release ("Recovery update (maintenance
+mode)"); internal identifiers (`muse_maintenance_*`, NVS
+flag) are not renamed. The minimal-boot status screen
+says "Recovery update" too, so the name tapped is the
+name seen after restart.
+
+OOM prompt mechanics: OOM is a structured field on the
+OTA status (`error_kind`, `MUSE_GH_OTA_ERR_OUT_OF_MEMORY`
+vs NONE/other), set at the OOM
+sites (check parser allocation, checksum-manifest
+allocation, download chunk allocation). The UI must not
+string-match error messages. Wording per phase: check
+OOM → "Not enough free memory to check for updates.";
+manifest/download OOM → "Not enough free memory to
+install the update." Same button. A download-phase OOM
+leaves the inactive slot unwritten/uncommitted, so
+recovery retry is safe. All maintenance invariants
+I10–I12 are unchanged (one-shot flag cleared at minimal
+boot, mark-valid before restart, no credentials, channel
+respected, digest gate unchanged).
+
+Add-on interaction (addons.md I4): add-on install/remove
+refuse (`ota_busy`) while an OTA check/install is in
+flight. Known gap (beta.15): starting an OTA
+check/install while an add-on install is already running
+has no reverse refusal hook yet — it may contend and
+fail retryably, so do not start an update during an
+install. Speech quiesce (beta.14 section above) is
+unchanged.
+
+Release-list note: beta.15's add-on pack is hosted on a
+dedicated `addons-v1` prerelease. That release has no
+`*-ota.bin`, so channel-mode checkers skip it — but it
+must never be the newest release in the list (pre-v1.6.1
+firmware reads only the newest release) and must carry
+the prerelease flag so it never becomes Latest. Publish
+order and verification: addons.md I5 and the beta.15
+publish checklist.
+
+Tests/board checks owed: `tests/test_maintenance_contract.py`
+updated to assert the new "Recovery update" label
+deliberately (not by deleting the assertion); normal
+check/install unchanged; Beta toggle from Advanced;
+Recovery confirm → minimal boot → returns; forced/
+simulated OOM prompt shows Restart & update; non-OOM
+error does not; 320×240 layout of System / Software
+update / Advanced / OOM card (no overflow, clipping or
+occlusion). HARDWARE-GATED until run on a board.
