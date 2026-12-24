@@ -1,0 +1,10 @@
+{
+  "author": "marketplace-house",
+  "description": "Classic snake game.",
+  "entry": "main.lua",
+  "host_api": 1,
+  "id": "snake",
+  "name": "Snake",
+  "permissions": [],
+  "version": "0.1.0"
+}
