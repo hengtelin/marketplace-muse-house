@@ -60,7 +60,7 @@ No catalog, no arbitrary URLs, no generic manifest yet.
   firmware releases do not churn the URL and the pack
   version is independent of the firmware version.
   Asset `voice-en-us-v1.zip` (1,010,079 B), zip SHA-256
-  `bba4e4afdede8971bb7ba71e54e1c275120df87eeb0651c5dfc6cb9991e25b668`.
+  `bba4e4afdede8971bb7ba71e54e1c275120df87eb0651c5dfc6cb9991e25b668`.
 - Trust: the download URL **and** the zip SHA-256 **and**
   each file's SHA-256 are pinned in firmware. HTTPS only,
   redirects followed, HTTPS→HTTP downgrade refused (reused
