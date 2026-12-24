@@ -1,0 +1,27 @@
+{
+  "catalog_version": 1,
+  "apps": [
+    {
+      "id": "pomodoro",
+      "name": "Pomodoro",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Focus timer with work/break cycles.",
+      "host_api": 1,
+      "permissions": [],
+      "size": 2525,
+      "sha256": "9bb8faef9a92f88327e314c845621966cd741c29bf08992e839489b4c875695a"
+    },
+    {
+      "id": "snake",
+      "name": "Snake",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Classic snake game.",
+      "host_api": 1,
+      "permissions": [],
+      "size": 3023,
+      "sha256": "724d0298224a1abb8fe489a58237a0f2bffb47007a7dc69e21a165de07cbc5e6"
+    }
+  ]
+}
