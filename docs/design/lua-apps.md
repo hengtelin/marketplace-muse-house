@@ -187,9 +187,9 @@ assembly, not new machinery.
   Remove deletes `/apps/<id>/` including `kv`, after a
   confirm step.
 - Own-Muse push: `file.put_url` gains kind `"app"`. The
-  payload is a zip containing exactly `manifest.json` +
-  `main.lua` (same shape discipline as the background
-  pack: allowlisted entries, no traversal, size caps). The
+  url is `main.lua` itself (<=256 KiB source) and the
+  manifest rides inline as a JSON object (beta.16 as
+  shipped). The
   gadget applies the same manifest/size/`host_api` checks
   and the same atomic commit as a Store install; the
   on-device forbidden-global scan is **not** repeated as a
@@ -199,6 +199,44 @@ assembly, not new machinery.
   `file.put_url` kind `app` can write only under
   `/apps/<id>/`; it cannot touch firmware partitions, the
   token, settings, or other apps' folders.
+
+## Remote open/close/list (beta.17)
+
+Beta.16 shipped push-install but `select: true` could not
+open: `muse_apps_open` is LVGL-task-only and the install
+worker is not that task, so it reported `selected: false`
+with a note (Lin hit this pushing Snow Globe, 2026-12-24,
+and asked for remote open in the next beta).
+
+Beta.17 wires it through a one-slot mailbox in
+`muse_apps.c`: worker tasks post open/close/list via
+`muse_apps_remote_open/close/list`, `muse_apps_tick()`
+executes in the LVGL task that owns LVGL + the Lua
+runtime, and the caller blocks (bounded ~5 s) for the
+result — the same cross-task shape as
+`muse_lua_app_quiesce()`. A concurrent request is
+refused busy; a request the tick never picks up times
+out and is dropped, never executed late.
+
+- `file.put_url` kind `app` + `select: true` now opens
+  the app full-screen after install; `selected: true`
+  means it is actually on screen. If that app was
+  already running it is closed first, so select is a
+  hot reload of the just-installed source. A busy
+  refusal (speaking / add-on / Store / OTA) reports
+  `selected: false` + plain `select_note`; the install
+  still lands in the grid.
+- New `app` command: `{action: "open", id}` opens an
+  installed app (wakes the screen, replaces whatever
+  app is up), `{action: "close"}` closes whatever app
+  is up, `{action: "list"}` rescans the SD card and
+  returns installed apps + which is running.
+- Remote open reuses `open_lua_app`'s busy rules, so it
+  can never fight PicoTTS/OTA/Store for memory or the
+  card, and quiesce (speak/OTA) still unloads a
+  remotely-opened app exactly like a tapped one. Apps
+  gain no new host function; this is Muse-side control
+  of the grid, not app capability.
 
 ## OOM / perf notes
 
@@ -266,6 +304,17 @@ assembly, not new machinery.
   isolation + caps, manifest/`host_api` rejection, install
   atomicity (cancel/fail/power-cut leave prior version),
   push kind `app` path confinement.
+
+## Board checks owed (beta.17 additions)
+
+OTA beta.16->beta.17 sticks; push kind `app` select:true
+opens on screen (selected:true), hot-reload of the
+running app shows new source; `app` open/close/list
+round-trip (open wakes screen, close returns to grid,
+list shows running); remote open refused plainly while
+speaking and during OTA check; speak after remote open
+unloads app, no OOM; health PSRAM before/after remote
+open/close cycles.
 
 ## Board checks owed (beta.16)
 
