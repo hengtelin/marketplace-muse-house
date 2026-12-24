@@ -1,0 +1,10 @@
+{
+  "author": "marketplace-house",
+  "description": "Focus timer with work/break cycles.",
+  "entry": "main.lua",
+  "host_api": 1,
+  "id": "pomodoro",
+  "name": "Pomodoro",
+  "permissions": [],
+  "version": "0.1.0"
+}
