@@ -1,10 +1,11 @@
 {
   "author": "marketplace-house",
-  "description": "Classic snake game.",
+  "description": "Classic snake, slide to steer.",
   "entry": "main.lua",
   "host_api": 1,
   "id": "snake",
   "name": "Snake",
   "permissions": [],
-  "version": "0.1.0"
+  "version": "0.2.0",
+  "instructions": "Slide your finger to steer.\nKeep sliding to turn again;\nno need to lift.\nEat red food. Avoid walls\nand yourself. Tap: no pause."
 }
