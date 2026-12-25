@@ -1,7 +1,8 @@
 # Lua apps (repo `apps/` folder + on-gadget Store)
 
-Status: designed for v1.6.2-beta.16 (beta prerelease;
-stable Latest stays v1.6.1), board checks owed (below).
+Status: designed for v1.6.2-beta.16, remote open beta.17,
+hardening fixes beta.18 (beta prereleases; stable Latest
+stays v1.6.1), board checks owed (below).
 Runtime choice made by Lin, 2026-12-24, after a Lua-vs-WASM
 bakeoff: **Lua**, because "user asks their own Muse to write
 an app and push it" is the strong scenario — Lua source is
@@ -127,7 +128,8 @@ call before merge:
 | `host.clear(color)` | Fill the screen, `color` = `0xRRGGBB`. |
 | `host.rect(x, y, w, h, color)` | Filled rectangle. |
 | `host.text(x, y, str, color, scale)` | Text at top-left `(x, y)`; scale 1/2/4. |
-| `host.buttons()` | Bitmask UP=1, DOWN=2, LEFT=4, RIGHT=8, A=16, B=32. |
+| `host.buttons()` | Bitmask UP=1, DOWN=2, LEFT=4, RIGHT=8, A=16, B=32 (touch zones). |
+| `host.swipe()` | Queued finger-slide direction bit or 0, consumed on read (beta.23). ~28 px slide queues one and re-anchors; steering without lifting or covering the screen. Also `host.circle/line/width/height`. |
 | `host.tone(freq_hz, dur_ms)` | Short beep. |
 | `host.kv_get(key)` | This app's saved string, or `nil`. |
 | `host.kv_set(key, value)` | Save a string, namespaced per app. |
@@ -238,6 +240,56 @@ out and is dropped, never executed late.
   gain no new host function; this is Muse-side control
   of the grid, not app capability.
 
+## Hardening fixes (beta.18)
+
+From the beta.17 system audit; no host-API change:
+
+- **Hot-reload running replace actually works.** Pushing or
+  Store-installing the app that is currently running closes
+  it before install and reopens it after (select or not);
+  if the install fails the old version is reopened. A
+  *different* running app still refuses busy. (Beta.17
+  closed it only after install, but the installer refused
+  busy with any app open, so replacing a running app
+  failed.) Remove of the running app quiesces it first.
+- **Draw pixel budget.** Each frame is charged the clipped
+  bounding-box area of its draw calls, capped at 4 full
+  screens (307,200 px); excess calls are dropped, not
+  queued. Circle/line/text clip before looping, so huge
+  coordinates cannot make one call loop unboundedly.
+- **Task watchdog.** The ESP task watchdog is compiled in
+  (runtime-init, 3 s, panic) and the calling task
+  subscribes only around Lua load/frame/close, so a native
+  hang inside the runtime reboots instead of wedging.
+  Idle tasks are not subscribed.
+- **`kv` writes coalesce.** `kv_set` updates memory at
+  once; the SD rewrite happens at most once per 250 ms
+  (flushed at frame end when due, always on close), so a
+  kv-spamming app cannot wear or stall on the card.
+  Unchanged values and deleting an absent key are no-ops.
+- **`kv` survives update for real.** The installer copies
+  the installed `kv.txt` into staging before the directory
+  swap (oversize/unloadable kv is skipped, a real copy
+  failure aborts the install). This makes the R5/`kv`
+  survives-update promise above true on the push path too.
+- **Manifest checks are uniform.** Runtime scan/open now
+  enforce what Store/push already did: `host_api` exactly
+  1 (1.5 refuses), `permissions` absent-or-`[]`, `entry`
+  absent-or-`"main.lua"`, with a strict top-level scan so
+  a description cannot fake a key and duplicates refuse.
+  A hand-copied SD app gets no weaker gate.
+- **Unload-before completed** (see addons.md/ota-update.md):
+  `audio.play_data`/`play_url`/`speak` quiesce a running
+  app after validation (a refused clip does not kill the
+  app); add-on install/remove quiesce Lua and refuse
+  `store_busy` during a Store job; OTA check/install
+  refuse while an add-on/Store install runs.
+
+Board checks owed (beta.18): hot-reload of the running
+app on device (push + Store), draw-budget visual check,
+kv survival across a real Store update, clip/add-on/OTA
+refusals with an app open, watchdog panic path.
+
 ## OOM / perf notes
 
 - Bakeoff numbers (2026-12-24, to confirm on board): Lua
@@ -342,3 +394,21 @@ in v1 (full screen only). No bytecode, no native code, no
 second runtime. If the folder ever opens to uncurated
 public submission, re-evaluate WASM before widening the
 host API.
+
+
+## Beta.23: swipe steering + instruction page (2026-12-25)
+
+Lin: Snake's touch zones cover the playfield, and no game
+explained its controls. Two core changes, no sandbox change:
+
+- `host.swipe()` (above). Snake 0.2.0 steers by slide only,
+  queues two turns, tap does not pause; older firmware falls
+  back to zone arrows (`host.swipe and ...` guard).
+- Manifest `instructions` (<=240 chars, <=5 lines) is shown by
+  the core on a full-screen How-to-play page at every fresh
+  open (tap to start, game tick/input held, Exit visible).
+  Apps without it get a generic touch-zone page. Resume from
+  minimize skips it. Native FULL apps carry the same text in
+  their descriptor (`.instructions`); utility menus
+  (Customize/Store/Radio) and alarm/autopilot auto-opens skip
+  the page. See apps.md R17.

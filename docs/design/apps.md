@@ -100,6 +100,15 @@ grid, other apps, or NVS.
   (v1.6.0, zeroed on open) instead of each owning one; only one
   app runs at a time (R3), so per-app buffers were pure resident
   cost. See [boot-and-memory.md](boot-and-memory.md) R5/I7.
+- R17. Instruction page (beta.23, Lin 2026-12-25): every fresh
+  open of a full-screen app/game (native FULL + Lua) first shows
+  a How-to-play page (descriptor `.instructions` / manifest
+  `instructions`, generic touch-zone fallback), tap to start,
+  tick/input held, Exit visible. Resume, Home-idle autopilot
+  and alarm auto-open skip it; utility menus skip it. Small-
+  screen control rule: steering games use finger slide
+  (`host.swipe()` for Lua), not screen-covering zone taps;
+  tap is for flap/jump/hit games.
 - R16. Shipped v1.6.1 (2026-12-19 trial, board check owed): pager
   order Clock | Home | Apps | Music | Settings (5 tiles/dots,
   boot lands on Home). The Clock tile is a resident page
@@ -124,7 +133,7 @@ grid, other apps, or NVS.
    - utility: `build_util(stage, stage_w)` once, `ui_tick(visible)`;
      add `MUSE_APP_FLAG_BACKGROUND_TICK` only if it must tick while
      closed/another app is open.
-   - full: own PSRAM framebuffer + `fb_w/fb_h/bg_color/hint`,
+   - full: shared framebuffer + `fb_w/fb_h/bg_color/hint/instructions`,
      `frame_tick(dt)`, `render(fb)`, `on_input(...)`; add
      `MUSE_APP_FLAG_SWIPE_MINIMIZE` unless gestures are gameplay
      input (Raiden steering).
