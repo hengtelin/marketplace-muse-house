@@ -117,6 +117,16 @@ grid, other apps, or NVS.
   entry — [clock-and-timer.md](clock-and-timer.md) R8). Clock
   stays an installed Apps card, opening the same menu; the
   resident page does not make it a second app instance.
+- R18. Installed Lua apps (host_api v2 phase 1): the grid
+  scan shows up to 16 installed Lua apps (older firmware:
+  8), paging with the existing grid scroll; an installed
+  app whose manifest `host_api` exceeds the firmware's
+  supported version is skipped by the scan (files/`kv`
+  untouched, reappears after re-upgrade), and the Store
+  shows it as "Needs firmware update" with Install
+  disabled. Lua input limits (single touch, no
+  pinch/multitouch) and the host whitelist live in
+  [lua-apps.md](lua-apps.md).
 
 ## Adding an app
 
