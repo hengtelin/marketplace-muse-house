@@ -4,7 +4,7 @@
     {
       "id": "pomodoro",
       "name": "Pomodoro",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": "marketplace-house",
       "description": "Focus timer with work/break cycles.",
       "host_api": 1,
@@ -15,13 +15,13 @@
     {
       "id": "snake",
       "name": "Snake",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": "marketplace-house",
-      "description": "Classic snake game.",
+      "description": "Classic snake, slide to steer.",
       "host_api": 1,
       "permissions": [],
-      "size": 3023,
-      "sha256": "724d0298224a1abb8fe489a58237a0f2bffb47007a7dc69e21a165de07cbc5e6"
+      "size": 3711,
+      "sha256": "7d423422c3b3db821928553d906c970f8db3bbcde7db86683dade1ac2c379cf1"
     }
   ]
 }

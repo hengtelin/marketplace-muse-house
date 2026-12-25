@@ -64,6 +64,11 @@ point — both are complete, working examples.
   the app, the Store offers the update by version.
 - `host_api` is `1`. If a future firmware adds host functions,
   it will accept a higher number; old apps keep working.
+- `instructions` (optional, ≤240 chars, ≤5 lines): controls text
+  shown on a full-screen How-to-play page every time the app is
+  opened fresh (tap to start; the game does not tick behind it).
+  Write it for a first-time player: how to move, how to restart.
+  Apps without it get a generic touch-zone page.
 - `permissions` must be `[]`. Version 1 of the host API has no
   network, no file access, no settings access and no way to
   message Muse — there is nothing to grant, by design (see
@@ -92,8 +97,11 @@ list is complete — if a function is not here, it does not exist:
 |---|---|
 | `host.clear(color)` | Fill the screen. `color` is `0xRRGGBB`. |
 | `host.rect(x, y, w, h, color)` | Filled rectangle. |
+| `host.circle(x, y, r, color)` / `host.line(x1, y1, x2, y2, color)` | Filled circle / 1px line. |
+| `host.width` / `host.height` | 320 / 240. |
 | `host.text(x, y, str, color, scale)` | Text at top-left `(x, y)`; `scale` 1 is small, 2 medium, 4 large. |
-| `host.buttons()` | Button bitmask: UP=1, DOWN=2, LEFT=4, RIGHT=8, A=16, B=32. Compare with the previous frame for press edges (see the samples). |
+| `host.buttons()` | Button bitmask: UP=1, DOWN=2, LEFT=4, RIGHT=8, A=16, B=32. Touch zones set these (top=UP, bottom=DOWN, sides=LEFT/RIGHT, centre+corners=A/B). Compare with the previous frame for press edges (see the samples). |
+| `host.swipe()` | Queued finger-slide direction bit (UP/DOWN/LEFT/RIGHT) or 0, consumed on read (beta.23+). Sliding ~28 px queues one and re-anchors, so steering games (Snake) turn without lifting or covering the screen. Guard with `host.swipe and host.swipe()` for older firmware. |
 | `host.tone(freq_hz, dur_ms)` | Short beep. |
 | `host.kv_get(key)` | Your app's saved string for `key`, or `nil`. |
 | `host.kv_set(key, value)` | Save a string under `key`. Namespaced per app; other apps cannot read it. Keep values small (scores, settings). |
