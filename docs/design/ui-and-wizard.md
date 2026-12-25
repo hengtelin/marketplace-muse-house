@@ -1,6 +1,6 @@
 # UI and first-boot wizard
 
-Status: shipped in v1.5; ghost2 display work and wave-as-first
+Status: onboarding hub in v1.6.2-beta.19 (board check owed); shipped in v1.5; ghost2 display work and wave-as-first
 Home action shipped in v1.5.2 (2026-12-19). Wizard + tabs verified
 in the Step 0d hardware gate; introduction power-cycle, ghost2
 settled-vs-motion, and wave board checks owed. Trial
@@ -11,21 +11,49 @@ resident Clock page (R6) and background-picker double-tap UX
 ## Requirements
 
 - R1. Tiles: Home, Apps, Music, Settings (Radio lives in Apps).
-  Superseded by R6 in the 2026-12-19 trial.
-  Settings holds Character picker, Background picker, Wi-Fi,
-  Muse/token status, Software update, Setup guide re-run, reset.
-- R2. First-boot wizard starts with Ana Bear's introduction
-  (Welcome lines); the introduction **reappears after a power-cycle
-  until Skip or completion**. Then token → Muse pairing (pairing
-  auto-connects Wi-Fi) → manual Wi-Fi only if there is no pairing →
-  character choice. Fastest setup: a computer joins the hotspot and
-  enters token + Wi-Fi, then the phone Muse pairs (no Bluetooth
-  setup of a tokenless gadget). Each step skippable/auto-skipped;
-  one done-marker; re-runnable from Settings; factory reset
-  clears it.
-- R3. BOOT button: push-to-talk on Home; on Settings/Radio tiles
-  returns to face without recording. Reset is a two-tap Settings
-  entry, not a button hold.
+  Superseded by R6 in the 2026-12-19 trial. Current beta
+  Settings is two-layer — groups Connection / Customize /
+  Device / System (see R3 note); character/background/face
+  selection lives in the Customize app (Apps → Customize, or
+  Settings → Customize → Customize), **not** in a
+  Settings → Character/Background page. Wi-Fi, Muse/token
+  status, Setup guide, Teach Muse and File transfer are
+  under Connection; Display under Customize; Sound/Sleep/
+  Time/Battery under Device; Update and Add-ons under System.
+- R2. Onboarding (beta.19, Animal-Crossing-style): Ana entrance
+  (peek/tiptoe/bounce, cream bubble top-right clear of Ana, name
+  tag) with Start setup / Later live during the entrance, then a
+  checklist hub — Token → Pair+Wi-Fi → Talk test → Character —
+  with live stamps (token present / paired **and** Wi-Fi connected,
+  never wifi_saved alone / any Muse reply received / character
+  chosen). Token first via hotspot QR → Setup Muse Token (or SD
+  token.txt pre-stamps); hotspot stops before app pairing (pairing
+  auto-connects Wi-Fi); manual Wi-Fi only as a fallback inside the
+  Pair step, returning to the hub. Talk test arms BOOT in-hub
+  (pairing-confirm still wins). Finale "All done! This is your
+  house now." Markers are separate NVS bits: `intro_seen`,
+  `onboard_done`, `talk_done`, `char_chosen`, `onboard_later`;
+  `wifi_setup_done=1` seeds intro_seen+onboard_done so OTA never
+  replays the entrance for the installed base. Later = intro seen,
+  incomplete, Home `Setup n/4` badge (tap resumes at first missing
+  row, peek only, never full entrance); power loss without Later
+  resumes at the hub. Settings → Connection → Setup guide opens
+  the hub directly (stamped when done) with Replay welcome.
+  Settings/menu reset and BOOT-hold reset clear onboarding markers
+  (full entrance returns); BLE/server unpair do not. Fastest setup
+  unchanged: a computer joins the hotspot and enters token + Wi-Fi,
+  then the phone Muse pairs (no Bluetooth setup of a tokenless
+  gadget).
+- R3. BOOT button: push-to-talk; in an app it exits. **Holding
+  BOOT ≥5 s resets setup with no confirmation**
+  (`button.c` LONG_PRESS_MS=5000 → reset funnel) whenever the
+  press was not claimed by push-to-talk (unpaired/not ready,
+  audio unavailable); a claimed press held to talk does not
+  reset. The two-tap Settings → Connection → Muse → Reset
+  pairing entry and app unpair run the same reset. User
+  guidance everywhere: if the screen does not show it
+  listening, let go — never hold BOOT to wake/retry. Reset
+  semantics: token-and-pairing.md I4.
 - R4. Attention-grabbing behaviours off by default; errors say
   plainly what went wrong and what to do, with a self-serve
   escape.
@@ -141,8 +169,11 @@ streaming (SPEAKING fires on the first audio chunk) but slider 20
 passed straight to the codec at about -40 dB, inaudible in the
 house shell; slider 1-100 now maps to codec 38-100 (20 -> 50,
 about +15 dB), 0 still mutes, and audio write failures log
-speaker/volume. Settings gains a "Teach your Muse" page with a QR
-to the website Teach section, the single entry for user and Muse.
+speaker/volume. Settings gains a "Teach Muse" page
+(Settings → Connection → Teach Muse) with a QR to the
+website Teach section, the single entry for user and Muse;
+both point Muse at the public operating skill
+`skill/marketplace_muse_house/SKILL.md` in this repo.
 PSRAM during speaking (~273 KB free) is TLS/audio buffers in use;
 idle recheck ~758 KB free, no leak evidence. Beta.3 was a
 candidate only; its fixes ship in beta.5. Board checks owed:
@@ -278,56 +309,3 @@ alarm overlay. Published as beta prerelease v1.6.2-beta.6 on
 Lin's go 2026-12-20 (embedded 1.6.2-beta.6, tokenless, one
 *-ota.bin + segmented zip; stable devices never see it),
 stacked on beta.5.
-
-## v1.6.2-beta.7 (beta prerelease, stacked beta.6): clean face + top bubble
-
-From Lin's board photo of the shell face: shell background
-FFCB05 -> F2A81C (authored warmer/deeper so the panel lands on
-the Bambu Yellow shell, not neon green-yellow; tint + warm /
-- cool, +-8); eyes raised 20 px (y118), mouth raised 6 px
-(y182), nose between. Face-mode Home at idle is a clean face:
-clock, status row, setup guidance, page dots and icons hide;
-tap toggles the metadata overlay for 10 s (tap again hides),
-entering face mode reveals it 3 s. Voice states, dialogue
-bubble, ringing alarm/timer, pairing card and low battery stay
-visible. Face-mode dialogue uses a top bubble (x32..288,
-y33..74, 30x3, bottom tail) with the face centred/full size;
-character mode keeps the right-column 20x7 bubble and run-left.
-Paging and recognised-question wrap switch with layout;
-user/character owner styling preserved. Shell_mascot uses
-physical cheeks only: no virtual blush/puff/highlight in any
-expression. Idle micro-expressions (wink, puzzled, side glance,
-yawn, surprised, love, excited, dizzy, shy, determined) run
-1.8 s every ~22 s, strong set rare, night-quiet subset,
-blink-mask transitions; speaking mouth overrides. See
-[face-only.md](face-only.md). Board checks owed: colour photo
-in same light, tap metadata, setup-guidance hiding, micro
-frequency, top-bubble clearance, OTA no rollback.
-
-## v1.6.2-beta.8 (beta prerelease, stacked beta.7): encouragement phrases
-
-Face mode only: at idle the face occasionally says something
-kind in the top bubble (30x3) -- praise and emotional value
-first, gentle care, encouragement and a little humor. Default
-every ~5 min randomised 4-6 min, text only, tap dismisses,
-auto-hide 6 s. Pool of 28 built-ins across praise / care /
-encouragement / humor, shuffle-bag with category rotation;
-shell face includes "Pika Pika, don't work too hard" and
-"Pika! Remember to drink water" verbatim plus intermittent
-Pika decoration; terminal face uses terse "> " log voice.
-Quiet at night (22:00-07:00, clock set), during voice states,
-while an alarm/timer rings or a timer runs, asleep, off Home,
-or while another caption owns the bubble; first phrase one
-full interval after entering face mode. Two quick dismissals
-stretch the next interval x3 once. Face app controls: Cheer
-phrases On/Off, Every ~5/15/30 min, Show one now (NVS
-cheer_on / cheer_min, default on/5). Custom phrases via
-/sdcard/phrases.txt (one per line, <=60 chars, printable
-ASCII, max 32) replace the built-in pool when the card is
-already mounted. Character mode has no cheer phrases. See
-[face-only.md](face-only.md). Board checks owed: Show one
-now, tap dismiss, 6 s hide, 5-min cadence feel, night/timer
-quiet, Face app controls, OTA no rollback, PSRAM health.
-Published as beta prerelease v1.6.2-beta.8 on Lin's go
-2026-12-20 (embedded 1.6.2-beta.8, tokenless, one *-ota.bin +
-segmented zip; stable devices never see it), stacked on beta.7.
