@@ -342,3 +342,44 @@ value). Typewriter effect not carried over (ghost-risk, as
 beta.19). Board checks: cheer/greeting/complete/store bubbles on
 device, name tag per face/character, occlusion vs ears/eyes,
 voice reply still white, user question still green.
+
+## Bubble Customize presets / v1.6.2-beta.21 2026-12-24
+
+Lin: dialogue bubbles should be customizable like character /
+face / background. Customize gains a fourth entry, **Bubble**
+(top menu rows shrink 56 -> 42 px so four rows fit 240), opening
+the same two-column thumbnail grid: each card's thumbnail is the
+bubble itself (body radius, name-tag pill, text bars in preset
+colours), single tap highlights, double-tap or Use applies and
+stays in the grid, check badge on the active preset. Persisted
+in NVS (`bubble` u8, default AC Cream; out-of-range resets to
+AC). Presets (`muse_bubble.h`):
+
+- **AC Cream** (default, beta.20 look): cream/brown/orange tag.
+- **Classic**: white, green edge + green tag, radius 10.
+- **Terminal**: near-black green, green text, radius 4.
+- **Pastel**: pink, radius 16.
+- **Night**: dark slate, light text, purple tag.
+- **Follow character**: resolved per speaker at caption time --
+  Bangboo warm grey + lime tag, Electric Mouse yellow + red tag,
+  Terminal face -> Terminal, Little Girl -> Pastel, everyone
+  else (incl. SD characters/faces, no pack colours yet) -> AC
+  Cream. Swapping character/face re-skins speech automatically.
+
+Scope is character speech only: system/error/Settings/OTA/long
+voice replies keep the white bubble and the user question keeps
+pale green under every preset. Tag text is dark on bright tags
+(white on beta.20's orange pill was ~2:1 at 8 px). A preset
+change applies from the next character caption (restyle happens
+on caption apply, no live repaint of a bubble already up). SD
+bubble packs (JSON colours via Muse push) are future work; the
+preset table is the seam they would plug into.
+
+Board checks: OTA beta.20->21 sticks; Customize top four rows
+no clipping, Exit clear; each preset card thumbnail/name/check;
+apply each preset and trigger cheer/greeting, colours + tag
+readable on the BGR panel (cream check still owed from
+beta.19/20); Follow with Bangboo/Electric Mouse/Terminal/
+Little Girl; voice reply still white, user question green,
+error white under a dark preset; preset survives reboot and
+OTA; PSRAM health; OTA check after a character bubble.
