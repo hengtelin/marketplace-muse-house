@@ -309,3 +309,36 @@ alarm overlay. Published as beta prerelease v1.6.2-beta.6 on
 Lin's go 2026-12-20 (embedded 1.6.2-beta.6, tokenless, one
 *-ota.bin + segmented zip; stable devices never see it),
 stacked on beta.5.
+
+## Bubble v2 / v1.6.2-beta.20 2026-12-24 (character speech bubble)
+
+Lin: the onboarding Animal-Crossing bubble (cream, brown text,
+orange name tag) is better than the system bubble; replace it in
+the other character-speech scenes. Caption owner is now explicit
+three-way (`MUSE_CAPTION_SYSTEM / USER / CHARACTER`, producer-set,
+never sniffed from text):
+
+- **Character speech** (`muse_state_set_caption_character`): cream
+  `0xfff6e8`, brown `0x5c4028`, tan edge, radius 14, orange name
+  tag pill inside the bubble top (the state label owns the row
+  above the bubble, so the tag does not overlap the border).
+  Bubble grows 16 px for the tag row; geometry, paging and tails
+  otherwise unchanged, tails recolor to match. Name resolves in
+  the UI when the producer passes NULL: face name in face mode,
+  character name otherwise. Scenes: encouragement phrases,
+  boot greeting ("Hi there!"), goodbye, alarm/timer complete
+  ("Alarm done!" / "Time's up!" on dismiss), Store install
+  success (celebration on Home after Store exit; the Store status
+  line stays system-styled). Character captions auto-clear after
+  8 s of Home visibility (countdown pauses off-Home so the Store
+  celebration is not eaten while still in the Store).
+- **System / error / Settings / OTA / long voice reply**: old
+  white bubble unchanged (information density, warning weight).
+- **User question**: pale green unchanged.
+
+Flags: cream on the BGR panel still needs the beta.19 board check
+(cream rendered blue in the bubble1 era; wizard uses the same
+value). Typewriter effect not carried over (ghost-risk, as
+beta.19). Board checks: cheer/greeting/complete/store bubbles on
+device, name tag per face/character, occlusion vs ears/eyes,
+voice reply still white, user question still green.
