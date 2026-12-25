@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "apps": [
     {
       "id": "pomodoro",
@@ -8,9 +8,22 @@
       "author": "marketplace-house",
       "description": "Focus timer with work/break cycles.",
       "host_api": 1,
+      "features": [],
       "permissions": [],
       "size": 2525,
-      "sha256": "9bb8faef9a92f88327e314c845621966cd741c29bf08992e839489b4c875695a"
+      "sha256": "9bb8faef9a92f88327e314c845621966cd741c29bf08992e839489b4c875695a",
+      "files": [
+        {
+          "path": "main.lua",
+          "size": 2525,
+          "sha256": "9bb8faef9a92f88327e314c845621966cd741c29bf08992e839489b4c875695a"
+        },
+        {
+          "path": "manifest.json",
+          "size": 346,
+          "sha256": "52997b7ded3a570f3138faa0debcf423df7ad6e7db4bccf017082e9af8484434"
+        }
+      ]
     },
     {
       "id": "snake",
@@ -19,9 +32,22 @@
       "author": "marketplace-house",
       "description": "Classic snake, slide to steer.",
       "host_api": 1,
+      "features": [],
       "permissions": [],
       "size": 3711,
-      "sha256": "7d423422c3b3db821928553d906c970f8db3bbcde7db86683dade1ac2c379cf1"
+      "sha256": "7d423422c3b3db821928553d906c970f8db3bbcde7db86683dade1ac2c379cf1",
+      "files": [
+        {
+          "path": "main.lua",
+          "size": 3711,
+          "sha256": "7d423422c3b3db821928553d906c970f8db3bbcde7db86683dade1ac2c379cf1"
+        },
+        {
+          "path": "manifest.json",
+          "size": 359,
+          "sha256": "fc3987c19b21b9b114b7e5d943c6d4a47cde16fab50ed31a192f9569c3f5b76a"
+        }
+      ]
     }
   ]
 }
