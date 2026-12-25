@@ -39,8 +39,9 @@ MAX_CODE = 256 * 1024
 FORBIDDEN = ["io", "os", "package", "debug", "load", "loadstring",
              "loadfile", "require", "dofile", "_G", "getfenv", "setfenv",
              "getmetatable", "setmetatable", "rawget", "rawset"]
-HOST_OK = {"clear", "rect", "text", "buttons", "tone", "kv_get",
-           "kv_set", "rand", "now_ms"}
+HOST_OK = {"clear", "rect", "circle", "line", "text", "buttons",
+           "swipe", "tone", "kv_get", "kv_set", "rand", "now_ms",
+           "width", "height"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -70,6 +71,11 @@ def check(app_dir: Path) -> dict:
         errors.append("v1 apps must declare no permissions")
     if not VERSION_RE.match(str(m.get("version", ""))):
         errors.append("version must be X.Y.Z")
+    ins = m.get("instructions")
+    if ins is not None and (not isinstance(ins, str) or len(ins) > 240
+                            or ins.count("\n") > 4):
+        errors.append("instructions must be a string <=240 chars, "
+                      "<=5 lines (How-to-play page)")
     for field, cap in (("name", 32), ("author", 64), ("description", 140)):
         v = m.get(field)
         if not v or not isinstance(v, str):
