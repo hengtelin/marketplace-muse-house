@@ -383,3 +383,44 @@ beta.19/20); Follow with Bangboo/Electric Mouse/Terminal/
 Little Girl; voice reply still white, user question green,
 error white under a dark preset; preset survives reboot and
 OTA; PSRAM health; OTA check after a character bubble.
+
+## Clean face conversation / v1.6.2-beta.22 2026-12-24
+
+Lin: in face state, talking to Muse does not need the UI info
+shown. The beta.7 clean face (idle: clock, status row,
+state/name, page dots, button icons, speaker, ring/bar, meter
+and Setup badge hidden; face + dialogue bubble only) now holds
+through the whole voice conversation -- listening, thinking and
+speaking show only the face and the bubble caption, whose stage
+text (`LISTENING 2.3s`, the recognised question, the reply page)
+and the face expression already say what is happening. A
+conversation starts clean even if a tap reveal or the
+enter-face brief reveal is still open (cleared on the listening
+transition); a tap during the turn still reveals the chrome for
+10 s. Exceptions restore it: boot, error, powering down, a
+ringing alarm/timer, the pairing card, low battery (<=15%, not
+charging). Character mode is unchanged. The decision is a pure
+predicate (`muse_face_clean.h`, host-tested table); the meter
+and answer-layout repaints, which run after the clean apply,
+are gated so they cannot unhide chrome mid-turn.
+
+Board checks: OTA beta.21->22 sticks; face-mode PTT turn shows
+no clock/status/state/dots/icons/speaker/bar from listening
+through speaking, bubble + face only; tap mid-turn reveals,
+next turn starts clean again; error and low battery restore
+chrome; character-mode turn unchanged; PSRAM health; OTA check
+after a conversation.
+
+Display toggle (same beta): Customize top gains a segmented
+**Display: Face | Character** row -- tap switches Home display
+instantly, both selections kept (persisted `disp_face` u8,
+absent = face), instead of entering a grid just to flip mode.
+Picking a character flips Display to Character and keeps the
+face (re-snapshotting its record so boot does not supersede
+it); picking a face flips to Face; remote `face: null` flips
+to Character. Toggling to Face with no face ever picked
+selects the first built-in. Character mode keeps its info
+chrome during conversation; only face mode is clean. Menu rows
+shrink to 33 px so toggle + four rows fit 240. Board checks:
+toggle both ways restores same face/character, survives reboot
+and OTA, remote flip repaints the segments.
