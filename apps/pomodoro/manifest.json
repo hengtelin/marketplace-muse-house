@@ -6,5 +6,6 @@
   "id": "pomodoro",
   "name": "Pomodoro",
   "permissions": [],
-  "version": "0.1.0"
+  "version": "0.1.1",
+  "instructions": "Centre tap (A): start / pause.\nCorner tap (B): reset.\nTop / bottom tap while idle:\nwork minutes +5 / -5."
 }
