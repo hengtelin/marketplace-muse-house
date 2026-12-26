@@ -1,0 +1,13 @@
+{
+  "author": "marketplace-house",
+  "description": "Chinese dialogue sample: tap through a chat, pick a reply.",
+  "entry": "main.lua",
+  "features": ["touch", "clock", "text2"],
+  "host_api": 2,
+  "id": "nihao",
+  "instructions": "Tap to talk.\nTap left or right\nto pick a reply.",
+  "name": "Nihao Dialogue",
+  "permissions": [],
+  "strings": ["早上好", "晚安"],
+  "version": "0.1.0"
+}
