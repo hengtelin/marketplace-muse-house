@@ -2,6 +2,86 @@
   "catalog_version": 2,
   "apps": [
     {
+      "id": "farm",
+      "name": "Tiny Farm",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Sprite farm sample: tap crops to grow and harvest coins.",
+      "host_api": 2,
+      "features": [
+        "touch",
+        "sprites"
+      ],
+      "permissions": [],
+      "size": 2579,
+      "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64",
+      "files": [
+        {
+          "path": "assets/crop.mspr",
+          "size": 966,
+          "sha256": "e98b0c97bbc770c7136626aa0754f67f08884d9429fac76b42e9535184319074"
+        },
+        {
+          "path": "assets/house.mspr",
+          "size": 1090,
+          "sha256": "3e11c5a00d9a1db4b518c8cdcaf34df6ed647eaf7b1d02382f3db0bba353dcd2"
+        },
+        {
+          "path": "assets/icon.mspr",
+          "size": 310,
+          "sha256": "0c6f9b7710a116a8f8832b4cae70aa73c17debafb6fabe5174247719a9c60d85"
+        },
+        {
+          "path": "assets/tree.mspr",
+          "size": 662,
+          "sha256": "fdc7cd5a40cd3ae667dd4818647dea79cb4d8b7fca2d1f55024d205da8680156"
+        },
+        {
+          "path": "main.lua",
+          "size": 2579,
+          "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64"
+        },
+        {
+          "path": "manifest.json",
+          "size": 401,
+          "sha256": "695646b2e84f0017ea7e7375aabe2a003c2b2263f3b29bcb3f86a548e5a7c283"
+        }
+      ]
+    },
+    {
+      "id": "nihao",
+      "name": "Nihao Dialogue",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Chinese dialogue sample: tap through a chat, pick a reply.",
+      "host_api": 2,
+      "features": [
+        "touch",
+        "clock",
+        "text2"
+      ],
+      "permissions": [],
+      "size": 2787,
+      "sha256": "2ebec9e9938c595f14c9918ef147c52d7c4654e98a7222b17e802f0a3d8f8175",
+      "files": [
+        {
+          "path": "assets/glyphs.mgly",
+          "size": 2068,
+          "sha256": "213454a933a9223e1049c516ef78424ba39782926afea22f11dcebd0a68653ed"
+        },
+        {
+          "path": "main.lua",
+          "size": 2787,
+          "sha256": "2ebec9e9938c595f14c9918ef147c52d7c4654e98a7222b17e802f0a3d8f8175"
+        },
+        {
+          "path": "manifest.json",
+          "size": 395,
+          "sha256": "cce22569523ae5da3461c8f51680db319d87a9833e9064452558a0902679bcea"
+        }
+      ]
+    },
+    {
       "id": "pomodoro",
       "name": "Pomodoro",
       "version": "0.1.1",
@@ -46,6 +126,60 @@
           "path": "manifest.json",
           "size": 359,
           "sha256": "fc3987c19b21b9b114b7e5d943c6d4a47cde16fab50ed31a192f9569c3f5b76a"
+        }
+      ]
+    },
+    {
+      "id": "village",
+      "name": "Tiny Village",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Tap to chat with a villager.",
+      "host_api": 2,
+      "features": [
+        "touch",
+        "text2",
+        "sprites",
+        "avatar"
+      ],
+      "avatar_cast": [
+        "player",
+        "ana",
+        "girl"
+      ],
+      "permissions": [],
+      "size": 3734,
+      "sha256": "ed204e1639d49e1c65b827563229fcd41423d8c27339efd756af77575f731d03",
+      "files": [
+        {
+          "path": "assets/glyphs.mgly",
+          "size": 1312,
+          "sha256": "5f2bdde574823db3a906d5f2184255227ab4389029e44e89d0a7f03927a2cc3b"
+        },
+        {
+          "path": "assets/house.mspr",
+          "size": 1090,
+          "sha256": "3e11c5a00d9a1db4b518c8cdcaf34df6ed647eaf7b1d02382f3db0bba353dcd2"
+        },
+        {
+          "path": "assets/icon.mspr",
+          "size": 310,
+          "sha256": "0c6f9b7710a116a8f8832b4cae70aa73c17debafb6fabe5174247719a9c60d85"
+        },
+        {
+          "path": "assets/tree.mspr",
+          "size": 662,
+          "sha256": "fdc7cd5a40cd3ae667dd4818647dea79cb4d8b7fca2d1f55024d205da8680156"
+        },
+        {
+          "path": "main.lua",
+          "size": 3734,
+          "sha256": "ed204e1639d49e1c65b827563229fcd41423d8c27339efd756af77575f731d03"
+        },
+        {
+          "path": "manifest.json",
+          "size": 474,
+          "sha256": "a46d68d2d1d696769136238ceefb432f9c36a8f9eee637b2c58b4f7fdcc1150a"
         }
       ]
     }
