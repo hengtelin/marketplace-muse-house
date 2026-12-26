@@ -525,3 +525,5 @@ simulated OOM prompt shows Restart & update; non-OOM
 error does not; 320×240 layout of System / Software
 update / Advanced / OOM card (no overflow, clipping or
 occlusion). HARDWARE-GATED until run on a board.
+
+Beta.30 bridge: first-boot health signal is storage/UI-ready before network blocking; boot breadcrumbs in NVS name the stage a rolled-back image stopped at; network speed no longer gates mark-valid.
