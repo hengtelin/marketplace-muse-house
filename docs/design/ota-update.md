@@ -1,7 +1,8 @@
 # GitHub OTA update
 
-Status: shipped; maintenance update mode + beta channel
-shipped v1.6.1 (below), board check owed. Releases v1.1–v1.5
+Status: shipped; Recovery update (called "maintenance
+update" in v1.6.1) + beta channel shipped v1.6.1 (below),
+board check owed. Releases v1.1–v1.5
 published 2026-12-16, v1.5.1/v1.5.2 and v1.6.0 on
 2026-12-19, **v1.6.1 is Latest** (2026-12-20; stable channel
 default). The v1.6.2 beta chain beta.1–beta.13 followed as
@@ -11,7 +12,10 @@ prerelease 2026-12-23, and v1.6.2-beta.15 followed as a
 beta prerelease 2026-12-23: update-menu redesign
 (Advanced + Recovery update + contextual OOM prompt)
 and add-on install (see addons.md and the Beta.15
-section at the end; board checks owed).
+section at the end; board checks owed). Beta.16–beta.17
+(Lua apps/Store, remote app open) followed as prereleases;
+beta.17 is the newest published beta as of 2026-12-24,
+Latest stays v1.6.1.
 v1.5.2 fixed the OTA-check OOM (below); v1.6.0
 streams the check and returns ~1.6 MiB PSRAM. Board OTA
 confirmation that v1.6.1 sticks with no rollback is still
@@ -29,25 +33,27 @@ unit finds the newest release and an OTA sticks is still owed —
 do not claim it until observed.
 
 Goal: a gadget owner updates firmware from the gadget itself —
-Settings → Software update → Check → Install — pulling the
+Settings → System → Update → Check now → Install — pulling the
 app-only image from this repo's GitHub releases. No computer, no
 USB cable, no ESP-IDF. This is separate from the Muse
 device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 
 ## User steps
 
-1. Join the gadget to Wi-Fi (Settings → Wi-Fi) and keep it powered.
-2. Settings → System → **Software update**. The page shows the version this
-   gadget runs (e.g. `1.5`). (Beta.15 layout: the System
-   page holds Software update / Add-ons / Power off;
-   Beta updates and Recovery update live under Software
-   update → Advanced — see Beta.15 below. Pre-beta.15
-   pages show Beta/Maintenance rows directly.)
-3. Tap **Check for updates**. The gadget asks GitHub for the
+1. Join the gadget to Wi-Fi (Settings → Connection → Wi-Fi)
+   and keep it powered.
+2. Settings → System → **Update** (the Software update page).
+   The page shows the version this gadget runs. (Beta.15+
+   layout: the System group holds Update / Add-ons / Power
+   off; Beta updates and Recovery update live under
+   Update → Advanced — see Beta.15 below. Pre-beta.15 pages
+   show Beta/Maintenance rows directly, and v1.6.1 Settings
+   is flatter.)
+3. Tap **Check now**. The gadget asks GitHub for the
    releases of `hengtelin/marketplace-muse-house` and picks
    the newest valid one for its channel (stable by default;
-   beta prereleases only if Beta updates is on in
-   Settings → Software update). Nothing installs at this step.
+   beta prereleases only if Beta updates is on under
+   Update → Advanced). Nothing installs at this step.
 4. If a newer release exists, the page shows its tag and size and
    the button becomes **Install \<tag\>**. Tap it to confirm —
    that tap is the only way an install starts; there is no
@@ -55,8 +61,8 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 5. Radio/SD playback stops, the download shows progress %, the
    gadget verifies the image, reboots into it, and comes back with
    settings, character choice and pairing intact (they live in
-   NVS/SD, not in the app slot). Settings → Software update now
-   shows the new version, and Check reports "Up to date".
+   NVS/SD, not in the app slot). Settings → System → Update
+   now shows the new version, and Check reports "Up to date".
 6. Any failure (no Wi-Fi, GitHub unreachable, checksum mismatch)
    shows a plain reason with the same button as retry. The running
    firmware is untouched by a failed attempt.
@@ -151,10 +157,27 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
   in the *new* image, so a unit still on a WS-only-gate build must
   USB-flash a fixed build once (or keep the WS up and not power-cycle
   for 5 minutes after its OTA) before OTA sticks unconditionally.
+- **Outcome notice (beta.29)**: "Downloaded. Rebooting to finish" is
+  not success. An install first records a PENDING attempt
+  (from-version -> target tag) in NVS (`muse_ota_outcome`); if that
+  record cannot be persisted the install refuses rather than risk a
+  silent rollback. A later boot running anything but the target
+  turns the record into a persistent FAILED notice: Home caption
+  ("Update to X failed. Still on Y"), Settings System/Update
+  summaries ("Update failed!"), and the Update page naming both
+  versions, the reason (recorded by the failing image when it can,
+  e.g. verify-timeout; otherwise "did not finish starting; rolled
+  back"), and Retry / Recovery update guidance, escalating to USB
+  segmented flash after a repeated failure. The notice survives
+  reboots until dismissed or a retry succeeds. Success is announced
+  only after the health gate marks the image valid. A firmware
+  predating beta.29 cannot report a rollback that already happened
+  (observed beta.16 -> beta.28, silent return to beta.16); the
+  record starts with the first install beta.29+ makes.
 
 ## Requirements
 
-- R1. Settings → Software update shows the embedded version and a
+- R1. Settings → System → Update shows the embedded version and a
   Check button; check queries the release list above and reports
   up-to-date / available (tag + size + prerelease label) / a plain
   failure reason. Check never installs.
@@ -188,6 +211,11 @@ device-channel OTA (`main/ota.c` in the SDK), which stays as is.
 - R9. Tokenless builds stay tokenless: OTA carries no credentials
   (public repo, unauthenticated API; rate limits surface as a
   plain retry message).
+- R10. No silent rollback (beta.29): every install attempt ends in
+  an explicit persistent outcome — success after the health gate,
+  or failure with target/current versions, reason, and
+  retry/Recovery/USB guidance — never a quiet return to the old
+  version.
 
 ## Invariants
 
@@ -287,7 +315,10 @@ Evaluation. Three shapes were considered:
   apps/audio/BLE/Noise in the running image cannot un-fragment the
   heap or un-hang a wedged UI task; the reboot is the point.
 
-User flow: Settings → Software update → **Maintenance update**. That
+User flow (v1.6.1 name/path; beta.15+ renames this
+**Recovery update** under Settings → System → Update →
+Advanced, with a confirm page): Settings → Software update
+→ **Maintenance update**. That
 single tap is the install confirm (I1 preserved): the gadget restarts
 into the minimal updater, joins a saved Wi-Fi network, checks GitHub,
 installs a newer release if one exists (progress % on the splash),
@@ -354,7 +385,7 @@ the only evidence.
 | I9 release gate | Pre-publish self-check per I9 (discovery/version/download/digest/rollback/memory/tokenless); v1.6.0: 29/29 host tests. HARDWARE-GATED: one-unit OTA + stick check before group notice. |
 ## Update channels (v1.6.1)
 
-- Settings > Software update > **Beta updates** switch, persisted in NVS (`ota_beta`), default off = **stable**.
+- Beta updates switch (v1.6.1: Settings > Software update; beta.15+: Settings > System > Update > Advanced), persisted in NVS (`ota_beta`), default off = **stable**.
 - Stable: only full releases (`vX.Y.Z`, GitHub prerelease flag off; a prerelease tag suffix such as `-beta.1` is also excluded even if the flag was forgotten).
 - Beta: full releases + prereleases; the highest valid version wins. Check scans the newest 10 releases (`per_page=10`, streamed parse), skipping drafts and invalid releases (no/multiple `*-ota.bin`, malformed digest, bad size/URL are never offered).
 - Ordering: `v1.7.0-beta.1 < v1.7.0-beta.2 < v1.7.0`; equal/lower is never offered, so switching beta -> stable never forces a downgrade — the gadget stays until a newer stable ships, and beta gadgets are offered that stable automatically.
@@ -407,10 +438,10 @@ notes on one page. Beta.15 restructures, Settings UI
 only + one structured status field; no OTA protocol,
 partition, or minimal-boot logic change:
 
-- **Settings → System**: Software update (version +
-  status), Add-ons (see addons.md), Power off. No Beta
-  row, no Maintenance row.
-- **Software update** (normal): Version + channel, one
+- **Settings → System**: Update (version + status),
+  Add-ons (see addons.md), Power off. No Beta row, no
+  Maintenance row.
+- **Update / Software update page** (normal): Version + channel, one
   status line, one primary button (Check now /
   Install <tag>), one quiet **Advanced** row at the
   bottom showing `Beta off/on >`. No long notes here.
@@ -462,12 +493,19 @@ respected, digest gate unchanged).
 
 Add-on interaction (addons.md I4): add-on install/remove
 refuse (`ota_busy`) while an OTA check/install is in
-flight. Known gap (beta.15): starting an OTA
-check/install while an add-on install is already running
-has no reverse refusal hook yet — it may contend and
-fail retryably, so do not start an update during an
-install. Speech quiesce (beta.14 section above) is
-unchanged.
+flight. Beta.18 added the reverse refusal: GitHub OTA
+check/install and device-channel OTA refuse while an
+add-on or Store install runs (checked at start and again
+in the job, closing the simultaneous-start race; a
+refused install keeps state AVAILABLE with the reason,
+so Install can be re-tapped without a fresh check).
+Recovery update boot is unaffected. Speech quiesce
+(beta.14 section above) is unchanged, and beta.18
+extended unload-before to `audio.play_data`/`play_url`
+and add-on jobs vs a running Lua app (lua-apps.md).
+Residual: device-channel OTA has no busy flag the SD
+jobs poll, so a job starting after its check is unseen;
+the user-facing GitHub OTA path closes that race.
 
 Release-list note: beta.15's add-on pack is hosted on a
 dedicated `addons-v1` prerelease. That release has no
