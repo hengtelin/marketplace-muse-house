@@ -1,0 +1,13 @@
+{
+  "assets": ["crop", "house", "icon", "tree"],
+  "author": "marketplace-house",
+  "description": "Sprite farm sample: tap crops to grow and harvest coins.",
+  "entry": "main.lua",
+  "features": ["touch", "sprites"],
+  "host_api": 2,
+  "id": "farm",
+  "instructions": "Tap a crop to grow it.\nTap ripe tomatoes\nto harvest a coin.",
+  "name": "Tiny Farm",
+  "permissions": [],
+  "version": "0.1.0"
+}
