@@ -1,0 +1,27 @@
+{
+  "assets": [
+    "house",
+    "icon",
+    "tree"
+  ],
+  "author": "marketplace-house",
+  "avatar_cast": [
+    "player",
+    "ana",
+    "girl"
+  ],
+  "description": "Tap to chat with a villager.",
+  "entry": "main.lua",
+  "features": [
+    "touch",
+    "text2",
+    "sprites",
+    "avatar"
+  ],
+  "host_api": 2,
+  "id": "village",
+  "instructions": "Tap the villager to chat.\nTap yourself to cheer.",
+  "name": "Tiny Village",
+  "permissions": [],
+  "version": "0.1.0"
+}
