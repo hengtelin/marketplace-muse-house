@@ -50,6 +50,23 @@ Canonical sources (read originals before reusing numbers):
    reference, not general official art. Prefer clean-background
    official art; photo refs make palette/aspect unreliable, IoU
    inflated — weight feature+judge, flag it.
+   **Reference form close to device capability (Lin, 2026-12-27:
+   「reference图可以尽量找本身就和我们device capability接近的。
+   比如pixel，Q版，3Ds，idle，gameboy相关的」).** Search order:
+   (1) character's own chibi/Q版 / ED form; (2) pixel-art sprite
+   (Game Boy / GBA / DS / 3DS-era sprite, Pokémon-style front
+   sprite); (3) idle-game / chibi mobile-game form; (4) flat
+   sticker / emoji / plush form; (5) only then general official /
+   Sugimori / realistic art. Measure proportions from the chosen
+   device-close form, NOT from realistic/full art — its head/body
+   ratio, limb length, eye size and detail density are already
+   solved for a small low-res screen, which is our constraint.
+   Record in brief: reference form, source, why chosen, and any
+   deviation the form itself introduces vs canonical design.
+   Charmander lesson (2026-12-27): measured from Sugimori official
+   art → egg head, narrow belly, thin U tail, similarity 6.38;
+   a pixel/chibi/idle Charmander reference should have been the
+   basis. Rerun candidate with device-close reference.
 3. **One reference = one measurement basis.** Mixing references
    inflated fit v1. Measure ratios on that image only: body w/h +
    width profile (25/50/75% height), head/hood w, ear/hair length +
@@ -67,16 +84,22 @@ Mapupu (wide/hooded, pear body), T3b Sketchy. Standard frames:
 Chubby Mapupu vs Little Girl/Ana Bear — inherit proportions,
 skeleton, landmarks, pivots, nubs, skin bands; change palette,
 ears/hair, face, outfit, badge, prop. Wrong frame = likeness fail
-(Mapupu-body cheeked mascot read as Mapupu in cheeked-mascot colours, rejected).
+(Mapupu-body cheeked mascot read as Mapupu in cheeked mascot colours, rejected).
 Custom frame only with recorded reason + Lin approval. Face forward,
 close to existing rig, dance moves unchanged.
 
-**System preferences (exempt from likeness penalty, still scored for
-placement):** bean/dot eyes 8×9 (「小豆眼」; exception Ellen sleepy
-flat_deadpan, identity-destroying cases flagged), default short
-hands + gloves, no thin small hands, gloves-only no arms where
-directed (cheeked mascot/Bangboo), glove reads distinct overlapping body,
-system mouth (橘福福 exception), w-mouth shape. Still scored: eye
+**System preferences — DEFAULT, no per-character direction needed**
+(Lin 2026-12-27 「我不是说了默认可以用豆豆眼和手套么」, after
+Charmander wrongly kept orange arms+white claws): bean/dot eyes
+8×9 (「小豆眼」) AND cream gloves are the default for every new
+avatar, exempt from likeness penalty. Character-native hands/claws/
+paws are replaced by system gloves (short stub or gloves-only no
+arms directly on body) unless Lin grants an exception or identity
+destruction is flagged AND Lin approves keeping native hands —
+builder may not silently keep claws/arms as a "deviation".
+Exceptions on record: Ellen sleepy flat_deadpan eyes, 橘福福 mouth.
+Glove reads distinct overlapping body (2px outline, front layer).
+System mouth / w-mouth shape default likewise. Still scored: eye
 span/position, glove outline/height/presence, mouth position.
 
 Face profiles opt-in per character, never inferred: legacy / arc /
