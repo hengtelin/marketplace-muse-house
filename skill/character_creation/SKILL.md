@@ -32,6 +32,12 @@ Record before drawing anything:
 - Reference image/description. Look at the actual reference; list the
   features that must survive at 256×160 (silhouette, ears/hair, face,
   signature detail, colours) and what may be simplified.
+  **Prefer a reference form close to device capability (Lin,
+  2026-12-27): pixel sprite, Q版/chibi/ED form, 3DS/DS/Game Boy
+  sprite, idle-game form, flat sticker/plush — in that order —
+  before general official/realistic art.** Measure proportions
+  from that form; record reference form, source, and any deviation
+  the form introduces vs canonical design in the brief.
 - **Measured source proportions — numbers, not adjectives.** Record
   at least body width vs head/hood width, body width vs body height,
   total limb span vs head width, arm angle and visible length, leg
