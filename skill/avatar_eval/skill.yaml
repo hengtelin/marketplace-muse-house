@@ -1,0 +1,5 @@
+name: avatar_eval
+title: Avatar eval — similarity x completeness (standalone bench)
+description: Standalone detection/bench for Muse gadget avatars — eval v3 similarity (code+feature+blind judge) x completeness (dynamic full-image), overall=min, calibrated on Lin labels, census/flicker hard gates, sampled-frame zoom inspection. Split from avatar_generation_system 2026-12-27 so eval can bench independently. Eval changes need Lin agreement.
+category: Creation
+include_in_prompt: false
