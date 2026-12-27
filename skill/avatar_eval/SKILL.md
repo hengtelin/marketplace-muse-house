@@ -75,10 +75,14 @@ dynamic-ok/unlike are both rejects/conditionals on their own axis
    feature scorecard (match / minor / deviation) vs reference
    side-by-side. **Final similarity =
    0.5·(code+feature) + 0.5·judge.**
-4. **System preferences exempt from penalty**: bean/dot eyes,
-   glove shape, w-mouth shape (Lin: 「豆豆眼没关系」). Still
-   scored: eye span/position, glove outline/height/presence,
-   mouth position. Judge rubric must state the exemption.
+4. **System preferences are DEFAULT and exempt from penalty**:
+   bean/dot eyes, cream gloves (replacing native hands/claws/paws),
+   w-mouth shape (Lin: 「豆豆眼没关系」; 2026-12-27 「默认可以用
+   豆豆眼和手套」). Judge rubric must state the exemption and must
+   NOT reward native claws/arms over gloves. Conversely, absence
+   of gloves / native-hand substitution without a Lin-approved
+   exception is a flagged deviation. Still scored: eye
+   span/position, glove outline/height/presence, mouth position.
 
 Known failure modes: code-only overrates silhouette-close/
 identity-wrong (mpB IoU 0.71); judge-only overrates (ED Lily 7.0
@@ -89,9 +93,15 @@ flag); pixel import inflates static (fix12 8.74 vs Lin
 family) — rerun judge on finalists; carried-over judge scores
 must be marked `*` and do not make a candidate (v12–v14 7.52*).
 
-Reference discipline: real reference art always; character's own
-chibi/ED form is the reference when it exists; clean-background
-official art preferred; one reference = one measurement basis.
+Reference discipline: real reference art always; prefer a form
+close to device capability (Lin, 2026-12-27) — character's own
+chibi/Q版/ED form first, then pixel sprite (Game Boy/GBA/DS/3DS),
+idle-game/chibi mobile form, flat sticker/plush; general official/
+realistic art last. Judge and feature ratios compare against the
+CHOSEN device-close form, not canonical full art; brief must record
+reference form/source and form-introduced deviation. One reference
+= one measurement basis. Charmander measured from Sugimori art
+scored 6.38 — wrong reference form, not only wrong drawing.
 
 ## Axis 2 — Completeness (dynamic, full-image)
 
