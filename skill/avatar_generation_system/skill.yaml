@@ -1,0 +1,5 @@
+name: avatar_generation_system
+title: Avatar generation + detection system (repeatable)
+description: Repeatable system to generate and detect/validate Muse gadget avatars — measured reference, template/frame, parameterized native fit static-first, similarity x completeness eval, blind judge, full-image dynamic checks, flexible multi-layer export with flattened fallback, reviewer loop, Lin-only deviation approval.
+category: Creation
+include_in_prompt: false
