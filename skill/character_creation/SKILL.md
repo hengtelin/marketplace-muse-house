@@ -1,10 +1,14 @@
 # Character Creation (Rig2 gadget characters)
 
 Executable process for adding a character to the Muse gadget: brief →
-rest capture → demo → automated gates → adversarial review loop → the owner
+rest capture → demo → automated gates → adversarial review loop → Lin
 approval → full cycle → firmware card. Host-side until phase 7; no
-token use at any phase without the owner's fresh explicit consent for that
+token use at any phase without Lin's fresh explicit consent for that
 build.
+
+Companions: `avatar_generation_system` (generation pipeline) and
+`avatar_eval` (standalone similarity×completeness detection/bench;
+eval changes need Lin's agreement).
 
 Workspaces: `engine/` (engine + characters),
 `cycle/` (238.4 s cycle),
@@ -14,17 +18,17 @@ before touching it. Never hand-edit generated files
 `make_<name>.py`; `rig_cycle_engine.c` ← `make_rig_cycle_engine.py`).
 
 **Core rule: automated gates are necessary, not sufficient.** Census
-counts enclosed holes; the owner's eye catches silhouette, face, and style
+counts enclosed holes; Lin's eye catches silhouette, face, and style
 defects the metrics miss. **Animation quality and source likeness are
 separate hard gates.** A smooth character with the wrong body is a
 fail, as is an accurate rest pose that tears in motion. No preview
-goes to the owner until a fresh-context reviewer has passed both (phase 4).
+goes to Lin until a fresh-context reviewer has passed both (phase 4).
 
 ## Phase 1 — Brief + reference
 
 Record before drawing anything:
 
-- Name (the owner's exact label for the card) and one-line concept.
+- Name (Lin's exact label for the card) and one-line concept.
 - Reference image/description. Look at the actual reference; list the
   features that must survive at 256×160 (silhouette, ears/hair, face,
   signature detail, colours) and what may be simplified.
@@ -38,9 +42,22 @@ Record before drawing anything:
 - **Deviation register.** Any deliberate departure from the source
   (proportions, limb placement, feature count, stroke style, colours,
   prop) is recorded with its reason before drawing. The reviewer may
-  flag and explain a deviation but may **not accept it**; only the owner can
+  flag and explain a deviation but may **not accept it**; only Lin can
   approve it. An unflagged deviation invalidates a PASS.
-- **Standard body frame (the owner, 2026-12-08).** The brief must pick one
+- **Templates first (Lin, 2026-12-19).** Every new character starts
+  by trying the proven templates in `references/templates.md`
+  (visual sheet `references/template-sheet.png`) — **Ana Bear (T1)
+  first for cute animal/mascot sources**, Human girl/boy (T2/T2b)
+  for humans, Chubby Mapupu (T3) for wide/hooded, Sketchy (T3b) as
+  marker style on T3. Render quick rest candidates on the 2 most
+  plausible templates (skeleton/landmarks/nubs/skin bands inherited
+  unchanged; only palette, ears/hair, face, outfit, badge, prop
+  change), compare side by side with the reference, and record the
+  tries + winner in the brief before refining. Keep the template's
+  **short arms** — thin/long bespoke arms are a known failure (Eous
+  B); if arms read wrong, switch template, don't hand-draw arms.
+  Totoro/cheeked mascot bespoke bodies and SDF Mapupu are not templates.
+- **Standard body frame (Lin, 2026-12-08).** The brief must pick one
   of two proven frames; most characters reuse a frame and change only
   details and art style:
   (a) **Chubby Mapupu frame** — `char_mapupu.c` proportions, skeleton,
@@ -57,7 +74,7 @@ Record before drawing anything:
   takes the girl/Ana frame — picking the wrong standard frame is a
   likeness fail, not a simplification. A **custom body frame** is
   allowed only with an explicit recorded reason in the brief and is a
-  flagged deviation needing the owner's approval; animation safety or
+  flagged deviation needing Lin's approval; animation safety or
   convenience is not a reason to silently change proportions (that
   was the Sketchy v12 failure), and neither is it a reason to invent
   a bespoke body when a standard frame matches the source (Sketchy
@@ -83,7 +100,7 @@ Record before drawing anything:
   the character easier to warp. If source proportions threaten arm/
   face crossing, prop anchoring, or mask tearing, solve the mask
   layering, pivots, nub placement, and fill roles — or flag the exact
-  deviation for the owner before presenting it as a candidate. Note risky
+  deviation for Lin before presenting it as a candidate. Note risky
   styles up front: **outline-only / light-fill characters warp badly**
   (see Lessons) — plan a ≥3 px **silhouette ring** and/or a pale
   tint fill from the start, not as a later fix. Internal strokes on
@@ -110,7 +127,7 @@ Record before drawing anything:
    structure for the drawing machinery and restyle the frame's body
    in the new art style with PIL on the 256×160 stage (palette
    indices + part mask together). A from-scratch body is a custom
-   frame: flagged deviation, the owner's approval required (phase 1).
+   frame: flagged deviation, Lin's approval required (phase 1).
    One continuous silhouette; avoid stacked primitives that read as
    separate pieces (earmuffs, helmet domes, stray strips). Shading
    strips must sit at silhouette edges or not exist — a strip inside
@@ -149,7 +166,7 @@ all of:
   interior = 0 at every sampled t, including the deep-lean window
   (t=6.4–7.6). A known demo-only exception must be named with its
   size/location, never silently passed.
-- **Motion-quality metric** (`engine/motion_quality.py`) over
+- **Motion-quality metric** (`rig-generic/motion_quality.py`) over
   **all** demo frames, not sampled stills. Per frame at rig
   resolution: (a) notch/tear count — background px inside the figure
   bbox with ≥3 figure neighbours; (b) outline continuity — share of
@@ -177,6 +194,21 @@ all of:
 - Frames pulled from the **delivered GIF itself** (rest, happy
   t≈9.0, dance, lean t≈6.8, worst-metric frame), face zoomed.
   Stills from intermediate renders prove nothing about the file.
+- **Sampled-frame inspection (Lin, 2026-12-21): every animated
+  preview must be inspected via sampled frames before delivery.**
+  Builder extracts a contact sheet of sampled frames across the
+  whole loop (at least every ~0.5 s plus worst-metric/lean/arm-
+  raise windows), visually inspects each sampled frame for mask
+  leaks (body chunks dragged by arm/ear/tail bones), tearing,
+  shear, detached parts, face stamp artifacts, and ground
+  penetration, and fixes defects before showing Lin. Explicitly
+  check appendage roots follow their bone (tail root/base moves
+  with tail, ear roots with ears, glove outlines have no extra
+  rendering lines/stray strokes) at zoomed crop scale — Lin caught
+  both on 2026-12-21 after sampled inspection missed them.
+  Reviewer
+  independently re-samples from the delivered GIF. A GIF that was
+  only generated, not frame-inspected, is not deliverable.
 - **Likeness evidence pack:** side-by-side crops with the reference
   beside the delivered GIF's rest frame and key motion frames
   (lean/dance/happy or worst-metric frame), at comparable scale and
@@ -229,13 +261,13 @@ from the delivered GIF, with zoomed crops saved and cited:
    leg/foot form, colours/material, and prop. Compare measured
    ratios, not just impressions. Each feature is `match`, `minor
    simplification`, or `deviation`. A deviation may be explained but
-   cannot be reviewer-accepted; it must be flagged for the owner with the
+   cannot be reviewer-accepted; it must be flagged for Lin with the
    reason and visual consequence. Wrong body proportions or limb
    placement is a likeness FAIL even if every animation metric is
    clean. The scorecard must also judge the **frame choice**: does
    the chosen standard frame (Chubby Mapupu vs Little Girl/Ana Bear)
    match the source's measured proportions, and is any custom frame
-   or frame distortion flagged for the owner rather than silently absorbed?
+   or frame distortion flagged for Lin rather than silently absorbed?
 10. Gate numbers sane: census 0, rest identity exact, motion
     metric vs control within the agreed threshold.
 
@@ -243,26 +275,34 @@ Verdict: **PASS only if animation quality AND source likeness both
 pass**, or a defect list — each defect with frame time, zoomed crop
 path, and what "fixed" would look like. The verdict must include the
 feature-by-feature likeness scorecard and a separate flagged-
-deviation list for the owner. **A PASS with unflagged deviations is
+deviation list for Lin. **A PASS with unflagged deviations is
 invalid.** Vague praise is not a pass; unexamined checklist items
 are not a pass.
 
 Loop: builder fixes → new versioned GIF → gates re-run → reviewer
 re-checks (full checklist, not only the fixed items — fixes regress
-neighbours). **Max 4 rounds.** Still failing after 4: escalate to the owner
-with remaining defects stated plainly and the best candidate
-attached. Never present a known-defective preview as done, and never
-let a metric pass overrule a visible defect.
+neighbours). **Explore in parallel (Lin, 2026-12-20): each round
+generates 4 variants spanning the design space (e.g. proportions /
+face / ears / accessory axes), fresh reviewer subagents score all
+4 (likeness + animation + cuteness, numeric), and the next round
+breeds from the winner(s) — better space exploration than serial
+single-candidate patching.** **Iterate until the reviewer
+converges (PASS), max 5 rounds (Lin, 2026-12-19).** Do not stop early at a merely
+presentable candidate, and do not deliver to Lin as done before
+reviewer PASS. Still failing after round 5 (not converged):
+escalate to Lin with remaining defects stated plainly and the best
+candidate attached. Never present a known-defective preview as
+done, and never let a metric pass overrule a visible defect.
 
-## Phase 5 — Owner approval
+## Phase 5 — Lin approval
 
 Send the passed demo + one-line summary of what was verified and
-every flagged deviation needing his decision. the owner
+every flagged deviation needing his decision. Lin
 corrects single attributes; each correction loops phases 2–4
 (diff-only verified, reviewer re-checks) under a new versioned
 name. A terse "Ok" beside new questions is not approval; wait for
 closure ("looks good", "make this our Nth card", explicit go)
-before cycle/firmware work. If the owner's eye keeps rejecting a visual
+before cycle/firmware work. If Lin's eye keeps rejecting a visual
 after several rounds, stop patching single attributes: get a fresh
 review against the reference and re-derive the shape simply (the
 girl's hair only settled after this).
@@ -282,9 +322,47 @@ costumes/hats actually render (a mask flag once ate a cowboy hat),
 prop/floor item correct, no tearing. Reviewer spot-checks these
 five frames against the checklist items that apply.
 
+## Face profiles — inheritance + opt-in (Lin, 2026-12-19/20)
+
+Voice expressions are **opt-in per character**, never inferred.
+A character declares ONE named profile, inherited from its
+template by default, plus sparse overrides only where it differs:
+
+```c
+.face_profile = FACE_PROFILE_SQUINT_B2,
+.face_overrides = { .mask = FACE_OVR_BROW, .brow_strength = 0.6f },
+```
+
+Profiles: `legacy` (no voice stamps; undeclared default),
+`arc` (Chubby/Mapupu rig), `squint_b2` (Ana/Girl 咪咪笑眼; B2 is
+the canonical squint geometry — thin single-stroke arc, width
+capped 6, arch matching the original 6x3/2px happy arc; there is
+no B1 shallow variant, do not reintroduce it), `flat_deadpan`
+(Ellen), `ring` (Bangboo large ring eyes, legacy voice),
+`eyes_only` (Sketchy baked grin). Override fields: flags
+(eyes/mouth), eye_role (0 = sample baked eye colour; declare a
+role only when that palette slot really is the eye, never assume
+C_IRIS), brow_strength, listening/thinking scale, arch_depth.
+
+The exporter resolves inheritance and flattens to the skippable
+FACE_PROFILE TLV 0x8003 (plus legacy FACE/FACE1 TLVs old firmware
+can represent; squint degrades to arc voice faces there). SD
+characters CAN declare squint_b2. Unknown profile ids fall back
+to legacy on device, never reject the character.
+
+Declaration is allowed only after five-state validation (rest /
+listening / thinking / speaking / error rendered and inspected,
+census 0, rest byte-identical): mouth stamp must land on the
+baked mouth (exporter refuses a mouth declaration with no valid
+spot), eyes must keep identity colour/shape. No-mouth characters
+(Bangboo) and outline-grin characters (Totoro/Sketchy) stay
+legacy/eyes_only until individually migrated. Chubby/Sketchy keep
+their current faces; legacy undeclared characters never get
+voice stamps.
+
 ## Phase 7 — Firmware card + tokenless build
 
-After cycle gates. Registry entry in `S_CHARACTERS[]` (the owner's exact
+After cycle gates. Registry entry in `S_CHARACTERS[]` (Lin's exact
 name), NVS character range extended (old values carry over),
 character grid lays out the new count. Gates: SDF regression
 5,960/5,960; rest identity all Rig2 characters; preview gate for
@@ -302,12 +380,12 @@ consent, scope stated.
 ## Lessons learned (why the loop exists)
 
 - **Girl hair, ~10 rounds (2026-12-05/06):** shoes, band, clips,
-  hat, side hair, two-tone colour, flat top, part — the owner caught each
+  hat, side hair, two-tone colour, flat top, part — Lin caught each
   one. A fresh subagent review + a simple reference photo broke the
   stall in one round. Hence phase 4 and the phase-5 escape hatch.
 - **Ana forehead strip (2026-12-08):** a light-grey shading strip
   inside the face read as a vertical line; a zoom check looked at
-  the frame and missed it; the owner caught it. Hence checklist item 2
+  the frame and missed it; Lin caught it. Hence checklist item 2
   and the phase-2 shading rule.
 - **Sketchy outline gaps (2026-12-08):** 2 px outline + white fill
   passed census (interior 0) while the silhouette broke up in
@@ -323,21 +401,21 @@ consent, scope stated.
   (120 px) body fixed torso tears but arms still dissolved over the
   face in the stretch window, the marker prop was never held
   (nubs inside a wide torso), and grin teeth went pointed/lavender.
-  the owner ordered a full recreation via this skill. Lessons encoded
+  Lin ordered a full recreation via this skill. Lessons encoded
   above: proven proportions first, prop-anchor check in phase 1,
   stretch-window dense check, one white family, census evidence
   with command+output, toggle threshold vs control.
 - **Sketchy v12 wrong-body PASS (2026-12-08):** the recreation used
   narrow Ana/girl proportions and hanging arms for animation safety;
   the reviewer listed "Ana proportions" as an accepted deviation and
-  passed it without a dedicated source-vs-result comparison. the owner
+  passed it without a dedicated source-vs-result comparison. Lin
   immediately saw the body did not look like the wide pear torso,
   horizontal wing arms, and split leg lobes in the drawing. Hence
   measured phase-1 proportions, the side-by-side likeness scorecard,
-  and the rule that only the owner can accept deviations.
+  and the rule that only Lin can accept deviations.
 - **Sketchy v20 custom body (2026-12-08):** the likeness recreation
   built a bespoke wide pear body with wing arms; it passed both
-  gates but took rounds v13–v20 of mask/prop/floor fixes. the owner's
+  gates but took rounds v13–v20 of mask/prop/floor fixes. Lin's
   direction afterwards: reuse a standard body frame — Sketchy is
   Mapupu drawn in marker, so Chubby Mapupu's frame with sketch art
   style/details is the simpler creation path, and most characters
@@ -351,3 +429,15 @@ consent, scope stated.
   characters once gave the second the first's skin/palette. When a
   character looks wrong only after another, suspect shared state
   before float/libm differences.
+
+## Rig framework v2 beta (held props + squash, 2026-12-15)
+
+v1 is the stable default; v2 is opt-in per build
+(`CONFIG_MUSE_RIG_V2_BETA`, default off) and per pose (zero fields =
+v1 pose). Held props are per-hand sprites with attach point, angle,
+scale, offset and z-order; squash is a root scale about the ground
+pivot, clamped to ±0.15. Before enabling v2 for a new character or
+scene, run a squash-sweep census (interior holes must stay 0 across
+the envelope with props held) — SD-style captures vary (Totoro clean
+to +0.05 stretch; thin-outline captures can open holes). Design doc:
+`docs/design/rig-v2-beta.md` in the character repo.
