@@ -29,6 +29,14 @@ goes to Lin until a fresh-context reviewer has passed both (phase 4).
 Record before drawing anything:
 
 - Name (Lin's exact label for the card) and one-line concept.
+- **Multi-keyword reference pull (Lin, 2026-12-27):** pull
+  multiple references via different keywords (pixel sprite /
+  chibi Q版 / 3DS / idle game / Game Boy / plush sticker), build
+  labelled reference sheet, choose one primary measurement basis.
+  **First draft: present 4 variants for user to choose** direction
+  4 drafts from 4 different references (Lin 2026-12-27 「四个设计来自四种不同的reference」): face geometry per reference, face-zoom diversity check; identical template faces = redo. Actual reference images (not just labels/descriptions) must accompany the 4 drafts: labelled ref-vs-design sheet, each design beside its own reference on white, with source links (Lin 2026-12-27 「对应的原图也给我看看」).
+
+  before iterating chosen one (reviewer scores inform only).
 - Reference image/description. Look at the actual reference; list the
   features that must survive at 256×160 (silhouette, ears/hair, face,
   signature detail, colours) and what may be simplified.
@@ -447,3 +455,20 @@ scene, run a squash-sweep census (interior holes must stay 0 across
 the envelope with props held) — SD-style captures vary (Totoro clean
 to +0.05 stretch; thin-outline captures can open holes). Design doc:
 `docs/design/rig-v2-beta.md` in the character repo.
+
+
+**Reference quality gate:** score references pre-generation (device-close/front/full-body/face/clean-bg/silhouette/resolution/occlusion/palette rubric in avatar_generation_system §1.3b); >=8 primary, <6.5 reject, side/head-only/clutter hard-reject. Log rejected refs too — they are OPD teacher-label data (fixed-budget generation+eval per ref, student distills reference quality; see avatar_generation_system §1.3b).
+
+**Reference ranking (Lin, 2026-12-27):** ranking scope for now — pull ~100 refs, score, dedupe, MMR-select diverse top4 (max 1/form); absolute calibration later. Pipeline `(local reference-quality workspace, not in repo)/rank_refs.py`, detail in avatar_generation_system §1.3b.
+
+## Completeness auto-fix + Lin-defect feedback (Lin, 2026-12-27)
+「animation completeness应该是自动检测自动解决的。以后我再发现有问题的都需要反馈系统修复eval」
+Phase 3/4 gates are a loop, not a report: detect completeness
+defects (junction gap, detached, lean contact, landmark delta,
+arm/glove duplication, census, speckle) → apply avatar_eval
+auto-fix catalogue → re-render + full re-eval until pass or
+5 rounds/escalate. A candidate with a known completeness defect
+is not deliverable as a flag for Lin to catch. Every defect Lin
+finds that eval missed must, same task, become a bench negative
+case + detector + autofix rule (avatar_eval) before the next
+candidate is delivered.
