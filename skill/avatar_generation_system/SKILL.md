@@ -67,13 +67,59 @@ Canonical sources (read originals before reusing numbers):
    art → egg head, narrow belly, thin U tail, similarity 6.38;
    a pixel/chibi/idle Charmander reference should have been the
    basis. Rerun candidate with device-close reference.
-3. **One reference = one measurement basis.** Mixing references
+3. **Multi-keyword reference pull (Lin, 2026-12-27: 「每次我们可以
+   从不同keyword pull多张当reference」).** For every character,
+   pull multiple references with different keywords — `<name> pixel
+   sprite`, `<name> chibi Q版`, `<name> 3DS`, `<name> idle game`,
+   `<name> Game Boy sprite`, `<name> plush sticker` — and build a
+   reference sheet (labelled by keyword/form/source). Compare forms
+   side by side before choosing; different keywords surface
+   different solved proportions (pixel = silhouette, chibi = head
+   ratio, idle = idle pose/flame, plush = simplified features).
+   Then pick ONE primary measurement basis from the sheet (next
+   rule); other refs are sanity/feature checks, not mixed ratios.
+
+3b. **Reference quality gate (Lin, 2026-12-27: 「有些图不适合做reference」).**
+   Score every pulled reference BEFORE generation, 0/1/2 each:
+   device-close form .18, front-facing .16, full-body .12, face
+   visible .12, clean background .10, silhouette clear .12,
+   resolution .06, occlusion-free .08, palette simple .06
+   (weighted /2*10). >=8 primary measurement basis; 6.5-8
+   secondary/sanity only; <6.5 reject. Hard rejects: side/back
+   view for front avatar, head-only icon for full body, occluded
+   signature feature, clutter photo background, watermark over
+   face. Log every pulled reference incl. rejected (features,
+   rubric, chosen?, eval, Lin choice). **OPD distill (Lin,
+   2026-12-27: 「可以直接opd distill」):** do not wait for historical
+   labels — sample references on-policy (all 6 keyword forms incl.
+   rubric rejects), teacher = FIXED-budget generation (1 first-draft
+   candidate/ref, frozen renderer/eval/judge versions, bean+gloves)
+   + avatar_eval similarity vs its own reference; student predicts
+   teacher similarity from reference alone (rubric features + image
+   stats, numpy ridge). Fixed budget is mandatory: same ref scored
+   7.22-8.74 across iterations. Pilot 10 chars x 6 refs = 60 labels,
+   target 90; every real character contributes 6 labels. Student
+   shadow-scores until LOCO corr beats rubric 0.72; rubric gate
+   stays authoritative until then. Design:
+   (local reference-quality workspace, not in repo)/OPD_DISTILL.md
+   **Ranking scope (Lin, 2026-12-27: 「暂时先到能做ranking就行，
+   比如搜索100张图片选出前4。而且这4张还得不一样」):** current
+   goal is RANKING, not absolute score calibration. Pull ~100 refs
+   across keywords, score all (rubric-proxy from image stats +
+   description text blended with ridge student shadow), dedupe
+   near-duplicates (perceptual hash), select top4 by MMR
+   (quality vs diversity over form/aspect/fg/palette) with max 1
+   per form — top4 must differ in form/face/proportions, they seed
+   the 4 first drafts. Pipeline:
+   (local reference-quality workspace, not in repo)/rank_refs.py
+
+4. **One reference = one measurement basis.** Mixing references
    inflated fit v1. Measure ratios on that image only: body w/h +
    width profile (25/50/75% height), head/hood w, ear/hair length +
    mid-width + tip fraction, cheek/feature Ø + inset, eye span +
    height fraction, tail/appendage diagonal length/width/steps,
    foot stance/spacing, glove height, emblem size/position.
-4. Deviation register before drawing: deliberate departures + reason.
+5. Deviation register before drawing: deliberate departures + reason.
    Unflagged deviation invalidates a PASS.
 
 ## 2. Template / frame first
@@ -126,6 +172,25 @@ Lin: 「静态比较快，先看静态，过了再动态。静态考虑系统 pr
    reviewer subagents score all numerically, breed next round from
    winner(s) keeping diversity (crossover/niching, Pareto NSGA-II
    style; single-objective elite search = premature convergence).
+   **First draft = 4 variants for the USER to choose (Lin,
+   2026-12-27: 「初稿也可以给用户四种来选」)** — not only internal
+   reviewer breeding. Present 4 distinct first-draft directions
+   (e.g. pixel-proportion / chibi-round / idle-pose / compact)
+   side by side on white with reference sheet + per-variant eval
+   scores, let user pick direction, then iterate/breed the chosen
+   one. Reviewer scores inform, user choice decides direction.
+   **4 first drafts MUST come from 4 DIFFERENT references (Lin,
+   2026-12-27: 「怎么感觉脸都长一样，应该四个设计来自四种不同的
+   reference」).** Each variant is derived from its own reference
+   form (e.g. pixel/GameBoy, chibi Q版, 3DS/idle, plush/sticker) —
+   face/head/mouth/eye placement/proportions follow THAT reference,
+   not one template face re-proportioned 4 ways. Bean eyes + gloves
+   stay system default, but eye span/height, mouth shape/size,
+   muzzle/cheek/blush, jaw/chin, head w/h must visibly differ per
+   reference. Face-diversity check before presenting: face-zoom sheet
+   side by side; if faces read identical at zoom, redo — parameter
+   tweaks on a shared face do not count as 4 designs. Label each
+   design with its reference keyword/form + the face traits taken.
 3. Static search: score = 0.5·code + 0.5·feature − penalties.
    code = IoU/palette/aspect; feature = weighted ratio error vs
    measured reference; penalties: detached components, enclosed
@@ -220,7 +285,7 @@ occluded pixels — separate problems, separate fixes.
 - **Flexible framework** (Lin): author chooses layer count 1..12,
   per-layer bone (root/pelvis/chest/head/arm/foot/skin-bands/
   rigid 16+k), per-layer z −4..4. Not fixed 3–4 layers.
-- **Cheeked mascot = 3 records**: tail (z−1, rigid tail) / body incl.
+- **cheeked mascot = 3 records**: tail (z−1, rigid tail) / body incl.
   ears+cheeks+face+feet baked (z0, skin) / hands merged (z+1,
   chest). Tradeoffs flagged: merged hands can't wave independently,
   baked ears lose rigid sway, baked feet lose lift. 4-record
@@ -286,3 +351,23 @@ Explanations detailed, newcomer-readable, Lin's language
     gloves/no long tail — none of weak points. Long ears/tail,
     diagonal outlines, occluding gloves expose every limit;
     test those first.
+
+## Contour-traced authoring (proposal, Charmander C3 2026-12-27)
+When clean device-close reference exists, prefer contour-traced layered sprite over parametric primitives: segment, split tail/body/hands, complete occluded shapes, quantize, stamp bean+gloves, multi-layer warp. Parametric manifold cannot express asymmetric organic contours. VTracer = contour cleanup. Pixel capture only pixel refs. Public repo: no copyrighted ref art, user-supplied/licensed only.
+
+## Contour route rules (Lin 2026-12-27)
+Contour-traced with reference arms kept: NO gloves overlay. Gloves default only parametric/no-arms designs. Tail layer root wedge complete under body (clipped to body mask) so lean shows no white gap. Eyes stamped at reference eye centroids, not template positions.
+
+## Completeness auto-fix loop (Lin standing rule, 2026-12-27)
+「animation completeness应该是自动检测自动解决的。以后我再发现有问题的都需要反馈系统修复eval」
+Generation does not hand Lin completeness defects to spot. Loop:
+detect (census/detached/junction gap/lean contact/landmark delta/
+arm-glove duplication/speckle/flicker, all poses full-image) →
+auto-fix from catalogue (root wedge deepen, rigid gain/pivot,
+dilate+re-outline, landmark reposition to reference centroid,
+remove gloves when arms kept, complete under-layer, union outline)
+→ full re-eval → repeat until completeness≥6 + census0 +
+detached0 + no junction gap, max 5 rounds then escalate with tried
+fixes. Any Lin-found defect becomes bench negative + detector +
+autofix rule in avatar_eval before next delivery. Detail:
+avatar_eval SKILL.md "Completeness auto-detect + auto-fix loop".
