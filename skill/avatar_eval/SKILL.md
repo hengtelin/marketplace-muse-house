@@ -93,6 +93,14 @@ flag); pixel import inflates static (fix12 8.74 vs Lin
 family) — rerun judge on finalists; carried-over judge scores
 must be marked `*` and do not make a candidate (v12–v14 7.52*).
 
+Reference discipline (multi-keyword pull, Lin 2026-12-27):
+pull references via different keywords (pixel / chibi Q版 / 3DS /
+idle / Game Boy / plush-sticker), reference sheet labelled by
+form; judge/feature compare to chosen primary device-close form.
+First-draft 4 variants each get eval scores for user choice;
+  4 drafts from 4 different references (Lin 2026-12-27 「四个设计来自四种不同的reference」): face geometry per reference, face-zoom diversity check; identical template faces = redo. Actual reference images (not just labels/descriptions) must accompany the 4 drafts: labelled ref-vs-design sheet, each design beside its own reference on white, with source links (Lin 2026-12-27 「对应的原图也给我看看」).
+
+scores inform, user picks direction.
 Reference discipline: real reference art always; prefer a form
 close to device capability (Lin, 2026-12-27) — character's own
 chibi/Q版/ED form first, then pixel sprite (Game Boy/GBA/DS/3DS),
@@ -117,7 +125,7 @@ dark outline; low = glove melts into body), **armpit gap**
 Full-image additions (v3, Lin 「这些应该全图检测」 — whole frame,
 no named spots):
 - **Signature persistence**: per-character declared signature
-  colours + occlusion floors (e.g. cheeked-mascot iris/cheek/glove 0.85,
+  colours + occlusion floors (e.g. cheeked mascot iris/cheek/glove 0.85,
   root 0.45; root shade is per-design, must be declared).
   Rest-absent colour (<20px) = unmeasured, pen 0, **flagged blind
   spot** — undeclared feature is unmeasured.
@@ -174,7 +182,7 @@ defect). GIF generated but not frame-inspected is not deliverable.
 | v13cand4 | 7.52* | 3.98 | reject (completeness) | ear detached |
 | v14cand4 | 7.52* | 9.56 | candidate* (judge stale) | ear fixed |
 | Bangboo v7 | 7.35 | 9.66 | conditional, both ≥6 | both pass |
-| Cheeked-mascot v24 (3-record) | not rerun (prior conditional; head approved by Lin 2026-12-26) | 9.72 (bench 2026-12-27, white dance GIF) | completeness pass; similarity pending rerun | 「这个可以了」 (head) |
+| cheeked-mascot v24 (3-record) | not rerun (prior conditional; head approved by Lin 2026-12-26) | 9.72 (bench 2026-12-27, white dance GIF) | completeness pass; similarity pending rerun | 「这个可以了」 (head) |
 
 `*` = similarity carried from v12 judge, not rerun — flagged.
 ED trio (Rein/Lily/Margaret) similarity feature-gate rejects are
@@ -189,3 +197,78 @@ sampled-frame + zoom evidence, unmeasured/blind-spot flags
 flagged deviations, device-unverified stated plainly. Explanations
 detailed and newcomer-readable in Lin's language; status spare,
 why full.
+
+
+**Reference quality gate:** score references pre-generation (device-close/front/full-body/face/clean-bg/silhouette/resolution/occlusion/palette rubric in avatar_generation_system §1.3b); >=8 primary, <6.5 reject, side/head-only/clutter hard-reject. Log rejected refs too — they are OPD teacher-label data (fixed-budget generation+eval per ref, student distills reference quality; see avatar_generation_system §1.3b).
+
+**Reference ranking (Lin, 2026-12-27):** ranking scope for now — pull ~100 refs, score, dedupe, MMR-select diverse top4 (max 1/form); absolute calibration later. Pipeline `(local reference-quality workspace, not in repo)/rank_refs.py`, detail in avatar_generation_system §1.3b.
+
+## Junction/landmark checks (Lin 2026-12-27, C3 misses)
+Eval missed tail-root white gap, gloves over kept arms, wrong eye position because: census counts enclosed interior only (open gap invisible), detached threshold ignored 1px/small, similarity code proxy palette/IoU insensitive to landmark shift, judge not given landmark overlay, glove exemption rewarded gloves even when arms present.
+Mandatory now: (1) junction gap scan at tail/ear/glove roots in rest+lean zoom, any white separation = fail; detached max reported, >0 flagged; (2) eye/mouth landmark centroid delta vs reference (stage px), >3px flag; (3) arm/glove duplication: if reference arms kept, gloves forbidden; gloves default only parametric/no-arms. Bench must include C3 as negative case.
+
+## Completeness auto-detect + auto-fix loop (Lin standing rule, 2026-12-27)
+
+「animation completeness应该是自动检测自动解决的。以后我再发现有问题的都需要反馈系统修复eval」
+
+Completeness is not a report-only score. Every candidate runs:
+**detect → auto-fix → re-eval → repeat until pass or escalate.**
+Delivering a known completeness defect for Lin to spot is a process
+failure, not a flag.
+
+### Detect (all poses, full image, not rest-only)
+Census interior, detached components (any size, max reported),
+junction white-gap scan at every appendage root (tail/ear/glove/
+arm/leg) in rest + lean/bow/wave/stretch windows, lean tail-body
+contact length + tail-neck min width, armpit notch, signature-colour
+persistence, eye/mouth landmark centroid delta vs reference,
+arm/glove duplication, glove outline, speckle, notch growth,
+flicker, ground penetration. Open gaps count — census alone misses
+them (C3/C5 lesson).
+
+### Auto-fix catalogue (apply without asking, then re-eval)
+- Junction white gap / lean separation → deepen+widen root wedge
+  hidden under body, clip to body mask; reduce rigid bone gain
+  (e.g. tail 0.25→0.05) / move pivot into body.
+- Detached appendage → root pad / flare into body union outline,
+  gain reduction; never accept detached>0 as "small".
+- Thin neck pinch → dilate 1px + re-outline 2px.
+- Eye/mouth landmark delta >3px → reposition stamp to reference
+  dark-component centroid, not template position.
+- Gloves over kept arms → remove gloves (arms kept = no gloves;
+  gloves default only parametric/no-arms).
+- Armpit notch → complete body layer under glove/arm (multi-layer),
+  pad clipped inside body outline as interim.
+- Ear-root wedge → ear+head union outline, no internal border,
+  direct attach no flare diffusion.
+- Speckle/outline fragmentation → 2px Euclidean outline, layer
+  separation; if engine forward-splat limit, escalate with evidence.
+Each fix: diff confined to intended region, rest identity checked,
+full re-eval (not only the fixed metric — fixes regress neighbours).
+
+### Loop bounds / escalate
+Iterate until completeness ≥6 AND census0 AND detached0 AND no
+junction gap AND landmark delta ≤3px, or max 5 auto-fix rounds /
+same defect survives 2 different fixes → escalate to Lin with
+defect, tried fixes, scores. Similarity defects are NOT auto-fixed
+away by completeness fixes; both axes reported.
+
+### Lin-found defect feedback (mandatory, before next delivery)
+Any defect Lin finds that eval missed becomes, in the same task:
+1. a bench negative case (named, with the failing artifact),
+2. a detector that fails on that case and passes on the fix,
+3. an auto-fix catalogue entry (or explicit "no auto-fix, escalate"
+   with reason),
+4. skill text updated (avatar_eval + generation + character_creation).
+No delivery of the next candidate until 1–4 done. Eval-framework
+scoring changes still need Lin agreement; adding a detector for a
+Lin-found defect is required, not optional.
+
+### Audit gaps (2026-12-27)
+Known blind spots to close in order: open junction gaps (detector
+added C3, lean contact added C5/C6 — verify scripted, not prose);
+detached small-component threshold; landmark delta scripted vs
+manual; arm/glove duplication scripted; tail-neck width; signature
+colours absent at rest unmeasured; notch vs legit negative space;
+judge without landmark overlay. Prose-only checks count as gaps
+until a script/bench case proves they fire.
