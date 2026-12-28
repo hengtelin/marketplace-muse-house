@@ -15,7 +15,7 @@ Expected verdicts (eval v3, see SKILL.md calibration table):
 - fix12 reject/completeness; lfF conditional/similarity;
   mpB + dtA reject/similarity; Bangboo conditional both ≥6;
   v12/v13 reject/completeness; v14 candidate* (stale judge flag);
-  Cheeked-mascot v24 completeness pass (9.72 on 2026-12-27 bench),
+  cheeked-mascot v24 completeness pass (9.72 on 2026-12-27 bench),
   similarity not rerun — bench must not invent a v24 similarity
   from a carried judge; rerun blind judge to close it.
 
@@ -35,7 +35,7 @@ python3 validate.py           # static: code+feature per case
 python3 validate_dynamic.py   # completeness + two-axis verdicts
 python3 -c "import json; d=json.load(open('validation_dynamic.json')); \
 [print(k, v.get('similarity'), v.get('completeness'), v.get('verdict'), '|', v.get('lin_label')) for k,v in d.items()]"
-# Cheeked-mascot v24 completeness (single-move white dance GIF, 256x160):
+# cheeked-mascot v24 completeness (single-move white dance GIF, 256x160):
 python3 tools/avatar-eval/dynamic_score.py \
   (local sample, not in repo)/sample/cheeked_3record_dance_white.gif cheeked
 ```
@@ -84,3 +84,6 @@ axis scores, pass/fail per axis. Summarize as:
   candidate*, Bangboo 7.35/9.66 conditional. Correct-axis 8/8,
   false candidate 0, false reject 0. cheeked-mascot v24 dance GIF
   completeness 9.72 pass (similarity not rerun).
+
+## Lean tail junction negative (Charmander C5, Lin 2026-12-27)
+C5 passed census/gapfill yet lean t=6.6 tail swung away (rigid gain 0.25 counter-rotation), white wedge at root, thin flame neck pinch, detached=1 dismissed. Metric required: in lean window t=5.2-7.4, tail-body contact length, white gap px in junction bbox, detached component size, tail neck min width; any detached>0 or junction white wedge = flag, zoom sheet mandatory. C5 = negative bench case, C6 (gain 0.05, deeper root wedge, thickened neck, detached 0) = positive.
