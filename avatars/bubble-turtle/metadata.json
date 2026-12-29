@@ -1,0 +1,13 @@
+{
+  "author": "marketplace-house",
+  "date": "2026-12-29",
+  "description": "Skeleton-A full-action character (bean eyes, system mouth, head in front of shell).",
+  "id": "bubble-turtle",
+  "label": "Bubble Turtle",
+  "missing_actions": [],
+  "mouth_mode": "system",
+  "sha256": "f73d585b19d30aef6fbef92946d16e23c4225c78780a77219d1c0630c3d54bef",
+  "size": 10893,
+  "status": "accepted-temporary/device-unverified",
+  "version": "0.1.0"
+}

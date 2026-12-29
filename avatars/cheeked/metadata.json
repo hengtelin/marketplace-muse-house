@@ -1,0 +1,14 @@
+{
+  "id": "cheeked",
+  "label": "Cheeked",
+  "version": "0.1.0",
+  "date": "2026-12-28",
+  "author": "marketplace-house",
+  "description": "Skeleton-A full-action character (bean eyes, system mouth).",
+  "status": "accepted-temporary/device-unverified",
+  "mouth_mode": "system",
+  "face_profile": "arc",
+  "missing_actions": [],
+  "size": 10904,
+  "sha256": "f89cafac50b971360e5e824781531915694e3538233da8b2c84aefa8fef2253f"
+}

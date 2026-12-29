@@ -1,0 +1,23 @@
+{
+  "id": "green-forest",
+  "label": "Green Forest",
+  "version": "0.1.0",
+  "author": "marketplace-house",
+  "description": "Detailed green forest path background, ground aligned for character feet.",
+  "status": "accepted/device-unverified",
+  "light": true,
+  "horizon_y": 168,
+  "feet_y": 183,
+  "files": [
+    {
+      "path": "bg.json",
+      "size": 107,
+      "sha256": "f41c3b2989b8206479299e36e5606aa26e1153009477efb0e51aee4cfe00f720"
+    },
+    {
+      "path": "bg.rgb565",
+      "size": 153600,
+      "sha256": "99ead7dbb32e0756b9e840ae87e3e782941133a53bd949226f99ecc8976819ec"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "catalog_version": 1,
+  "avatars": [
+    {
+      "id": "bubble-turtle",
+      "label": "Bubble Turtle",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character (bean eyes, system mouth, head in front of shell).",
+      "status": "accepted-temporary/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 10893,
+      "sha256": "f73d585b19d30aef6fbef92946d16e23c4225c78780a77219d1c0630c3d54bef",
+      "download": "bubble-turtle/character.mchar",
+      "preview": "bubble-turtle/preview.png",
+      "dance": "bubble-turtle/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 10893,
+          "sha256": "f73d585b19d30aef6fbef92946d16e23c4225c78780a77219d1c0630c3d54bef"
+        }
+      ]
+    },
+    {
+      "id": "cheeked",
+      "label": "Cheeked",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character (bean eyes, system mouth).",
+      "status": "accepted-temporary/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 10904,
+      "sha256": "f89cafac50b971360e5e824781531915694e3538233da8b2c84aefa8fef2253f",
+      "download": "cheeked/character.mchar",
+      "preview": "cheeked/preview.png",
+      "dance": "cheeked/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 10904,
+          "sha256": "f89cafac50b971360e5e824781531915694e3538233da8b2c84aefa8fef2253f"
+        }
+      ]
+    },
+    {
+      "id": "ember-lizard",
+      "label": "Ember Lizard",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character, no head crest (bean eyes, system mouth).",
+      "status": "accepted-temporary/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 9809,
+      "sha256": "f5cc9a76e21f01ed3d8053e5e5a18610f2cee47936f30f6ed06ddb6996322519",
+      "download": "ember-lizard/character.mchar",
+      "preview": "ember-lizard/preview.png",
+      "dance": "ember-lizard/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 9809,
+          "sha256": "f5cc9a76e21f01ed3d8053e5e5a18610f2cee47936f30f6ed06ddb6996322519"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ember-lizard",
+  "label": "Ember Lizard",
+  "version": "0.1.0",
+  "date": "2026-12-28",
+  "author": "marketplace-house",
+  "description": "Skeleton-A full-action character, no head crest (bean eyes, system mouth).",
+  "status": "accepted-temporary/device-unverified",
+  "mouth_mode": "system",
+  "face_profile": "arc",
+  "missing_actions": [],
+  "size": 9809,
+  "sha256": "f5cc9a76e21f01ed3d8053e5e5a18610f2cee47936f30f6ed06ddb6996322519"
+}
