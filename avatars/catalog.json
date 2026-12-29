@@ -66,6 +66,28 @@
           "sha256": "f5cc9a76e21f01ed3d8053e5e5a18610f2cee47936f30f6ed06ddb6996322519"
         }
       ]
+    },
+    {
+      "id": "yellow-dog",
+      "label": "Yellow Dog",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character, gloves only (bean eyes, system mouth).",
+      "status": "accepted-temporary/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 8696,
+      "sha256": "c515e22c30b3529cb122f4a8d91ccaa6c2633b2e9bad5a9afce39b542a0f167a",
+      "download": "yellow-dog/character.mchar",
+      "preview": "yellow-dog/preview.png",
+      "dance": "yellow-dog/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 8696,
+          "sha256": "c515e22c30b3529cb122f4a8d91ccaa6c2633b2e9bad5a9afce39b542a0f167a"
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,14 @@
+{
+  "id": "yellow-dog",
+  "label": "Yellow Dog",
+  "version": "0.1.0",
+  "date": "2026-12-29",
+  "author": "marketplace-house",
+  "description": "Skeleton-A full-action character, gloves only (bean eyes, system mouth).",
+  "status": "accepted-temporary/device-unverified",
+  "mouth_mode": "system",
+  "face_profile": "arc",
+  "missing_actions": [],
+  "size": 8696,
+  "sha256": "c515e22c30b3529cb122f4a8d91ccaa6c2633b2e9bad5a9afce39b542a0f167a"
+}
