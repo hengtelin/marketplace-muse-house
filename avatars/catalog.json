@@ -24,6 +24,34 @@
       ]
     },
     {
+      "id": "cloud-puppy",
+      "label": "Cloud Puppy",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Likeness-max B, gloves only at upper-body sides, separate animated feet, blue bow (fixed w mouth).",
+      "status": "accepted-temporary/device-unverified",
+      "mouth_mode": "fixed",
+      "missing_actions": [
+        {
+          "action": "speaking",
+          "fallback": "fixed w mouth",
+          "reason": "mouth_mode=fixed, eyes_only profile; no speaking mouth motion on device"
+        }
+      ],
+      "size": 15933,
+      "sha256": "f0ea9f62303f48d711652d32fad8c51529f64e229c7c513ad95b5cdebd9b44dc",
+      "download": "cloud-puppy/character.mchar",
+      "preview": "cloud-puppy/preview.png",
+      "dance": "cloud-puppy/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 15933,
+          "sha256": "f0ea9f62303f48d711652d32fad8c51529f64e229c7c513ad95b5cdebd9b44dc"
+        }
+      ]
+    },
+    {
       "id": "electric-mouse",
       "label": "Electric Mouse",
       "version": "0.1.0",
