@@ -22,12 +22,18 @@
 set(srcs)
 set(embed)
 if(CONFIG_MUSE_ENABLED)
+    # QEMU smoke: stub battery so esp_adc (whose calibration
+    # constructor hangs under QEMU) is not linked. See the stub.
+    if(CONFIG_MUSE_QEMU_SMOKE)
+        list(APPEND srcs "muse_battery_stub.c")
+    else()
+        list(APPEND srcs "muse_battery.c")
+    endif()
     list(APPEND srcs
         "muse_app.c"
         "muse_board.c"
         "muse_console.c"
         "muse_state.c"
-        "muse_battery.c"
         "muse_ui.c"
         "muse_audio.c"
         "muse_pmu.c"
@@ -119,9 +125,13 @@ set(muse_priv_requires
     esp_timer esp_driver_usb_serial_jtag esp_psram nvs_flash
     bt esp-tls mbedtls esp_app_format esp_http_client
     noise_core minimp3
-    esp_lcd esp_adc esp_driver_i2s esp_driver_ledc esp_driver_spi esp_driver_uart esp_wifi
+    esp_lcd esp_driver_i2s esp_driver_ledc esp_driver_spi esp_driver_uart esp_wifi
     esp_driver_pcnt fatfs esp_driver_sdmmc sdmmc)
 list(APPEND muse_priv_requires camera)
+if(NOT CONFIG_MUSE_QEMU_SMOKE)
+    # esp_adc calibration constructor hangs under QEMU; smoke stubs it.
+    list(APPEND muse_priv_requires esp_adc)
+endif()
 
 idf_component_register(
     SRCS ${srcs}

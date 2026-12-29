@@ -15,6 +15,7 @@
 set(GADGET_SRCS
     "main.c"
     "app.c"
+    "qemu_smoke.c"
     "ble_server.c"
     "wifi_mgr.c"
     "wifi_known.c"

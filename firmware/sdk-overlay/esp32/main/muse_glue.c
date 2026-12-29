@@ -444,10 +444,23 @@ static void op_wifi_hotspot_ack(void) {
     wifi_hotspot_ack_success();
 }
 
+/* Wizard markers cached in RAM. The UI tick polls this from the
+ * LVGL task, whose stack is in PSRAM; reading NVS there asserts
+ * when the flash cache is disabled (the beta.38 reboot loop, only
+ * with old markers present). Refresh only from internal-stack
+ * tasks (boot/keeper); the poll itself touches no flash. */
+static volatile bool s_wiz_setup_done;
+static volatile bool s_wiz_paired;
+
+static void wizard_cache_refresh(void) {
+    s_wiz_setup_done = wifi_hotspot_setup_done();
+    s_wiz_paired = config_is_provisioned();
+}
+
 static void op_setup_wizard_state(muse_setup_wizard_state_t *out) {
-    out->setup_done = wifi_hotspot_setup_done();
+    out->setup_done = s_wiz_setup_done;
     out->token_found = identity_sdk_token() != NULL;
-    out->paired = config_is_provisioned();
+    out->paired = s_wiz_paired;
     portENTER_CRITICAL(&s_lock);
     out->wifi_saved = s_ssid[0] != '\0';
     portEXIT_CRITICAL(&s_lock);
@@ -458,6 +471,7 @@ static void op_setup_wizard_state(muse_setup_wizard_state_t *out) {
 }
 
 static void op_setup_wizard_finish(void) {
+    s_wiz_setup_done = true;
     wifi_hotspot_mark_setup_done();
 }
 
@@ -593,6 +607,7 @@ static void keeper_task(void *arg) {
                 pending |= KEEP_BLE;
             }
             setup_done = done;
+            wizard_cache_refresh();
         }
         if (pending & KEEP_BLE) {
             app_ble_companion_set(muse_settings_ble_on());
@@ -727,7 +742,14 @@ static void boot_task(void *arg) {
     (void)arg;
     xEventGroupWaitBits(s_ready, BIT_STORAGE, pdFALSE, pdTRUE, portMAX_DELAY);
     load_creds();
+    wizard_cache_refresh();  /* before UI build polls wizard state */
+#if CONFIG_MUSE_QEMU_SMOKE
+    /* QEMU has no display/touch/audio: cache refresh is the part
+     * under test, the UI build is not. */
+    (void)muse_board_get;
+#else
     muse_app_run(muse_board_get());
+#endif
     xEventGroupSetBits(s_ready, BIT_MUSE);
     stack_monitor_record(NULL);
     vTaskDelete(NULL);

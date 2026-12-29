@@ -1,0 +1,47 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# QEMU smoke variant of the LCDWiki ES3C28P build. Load last, after
+# sdkconfig.defaults, devices/sdkconfig.muse and
+# devices/sdkconfig.muse-lcdwiki-es3c28p:
+#   SDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;\
+#     devices/sdkconfig.muse-lcdwiki-es3c28p;devices/sdkconfig.muse-qemu-smoke"
+# CI only (tools/qemu-smoke/): boots the persisted-state path under
+# Espressif QEMU against fixture flash images. Never flash this on
+# a real board -- it never starts Wi-Fi, BLE or the UI.
+CONFIG_MUSE_QEMU_SMOKE=y
+
+# QEMU's serial is UART0; the board overlay puts the console on the
+# native USB Serial/JTAG, which QEMU does not model.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set
+
+# QEMU flash is DIO; QIO/80 MHz from the board overlay loops the
+# bootloader before the app starts.
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+# CONFIG_ESPTOOLPY_FLASHMODE_QIO is not set
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+# CONFIG_ESPTOOLPY_FLASHFREQ_80M is not set
+
+# No power management / light sleep under emulation: tickless idle
+# and modem sleep assume real clocks and radios.
+# CONFIG_PM_ENABLE is not set
+# CONFIG_FREERTOS_USE_TICKLESS_IDLE is not set
+# CONFIG_BT_CTRL_MODEM_SLEEP is not set
+
+# Bootloader rollback rewrites otadata for NEW/PENDING_VERIFY
+# images; Espressif QEMU segfaults on that flash write. App-side
+# pending-verify handling is still exercised via the ota-pending
+# fixture. Bootloader rollback itself needs a board.
+# CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE is not set

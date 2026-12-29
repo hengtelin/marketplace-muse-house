@@ -42,9 +42,11 @@
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "driver/usb_serial_jtag.h"
+#if !CONFIG_MUSE_QEMU_SMOKE
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
+#endif
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_codec_dev_defaults.h"
@@ -95,8 +97,10 @@ static const char *TAG = "board";
 static i2c_master_bus_handle_t s_i2c;
 static esp_lcd_panel_handle_t s_panel;
 static muse_gpio_button_t s_talk;
+#if !CONFIG_MUSE_QEMU_SMOKE
 static adc_oneshot_unit_handle_t s_adc;
 static adc_cali_handle_t s_cali;
+#endif
 
 static esp_err_t init(void)
 {
@@ -113,6 +117,7 @@ static esp_err_t init(void)
     /* BOOT is held to enter download mode; don't count that as a press. */
     s_talk.pressed = gpio_get_level(TALK_GPIO) == 0;
 
+#if !CONFIG_MUSE_QEMU_SMOKE
     const adc_oneshot_unit_init_cfg_t adc_cfg = { .unit_id = ADC_UNIT_1 };
     ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&adc_cfg, &s_adc), TAG, "adc");
     const adc_oneshot_chan_cfg_t ch_cfg = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
@@ -126,6 +131,7 @@ static esp_err_t init(void)
     if (adc_cali_create_scheme_curve_fitting(&cali_cfg, &s_cali) != ESP_OK) {
         ESP_LOGW(TAG, "no ADC calibration: battery level disabled");
     }
+#endif
     return ESP_OK;
 }
 
@@ -565,6 +571,9 @@ static esp_err_t read_power(muse_power_t *out)
     out->battery_mv = 0;
     out->usb = usb_serial_jtag_is_connected();
     out->charging = false;
+#if CONFIG_MUSE_QEMU_SMOKE
+    return ESP_ERR_NOT_SUPPORTED;  /* no ADC under QEMU */
+#else
     ESP_RETURN_ON_FALSE(s_cali, ESP_ERR_INVALID_STATE, TAG, "no ADC calibration");
     int sum = 0;
     for (int i = 0; i < 8; i++) {
@@ -579,6 +588,7 @@ static esp_err_t read_power(muse_power_t *out)
     out->battery_pct = pct;
     out->charging = out->usb && pct < 100;
     return ESP_OK;
+#endif
 }
 
 static esp_err_t power_off(void)
