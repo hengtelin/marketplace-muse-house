@@ -1,7 +1,7 @@
 # Avatar pool (repo `avatars/` folder + Store Avatars tab)
 
 Status: pool format + first two entries prepared 2026-12-28
-(Cheeked, Ember Lizard no-crest, Bubble Turtle; all skeleton-A full-action,
+(Electric Mouse, Ember Lizard no-crest, Bubble Turtle; all skeleton-A full-action,
 `accepted-temporary/device-unverified`). Store tab not yet in
 firmware. No device push was used to prepare this; characters
 reach a gadget only through the Store install flow below (or the

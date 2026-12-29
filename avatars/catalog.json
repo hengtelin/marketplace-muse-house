@@ -24,24 +24,24 @@
       ]
     },
     {
-      "id": "cheeked",
-      "label": "Cheeked",
+      "id": "electric-mouse",
+      "label": "Electric Mouse",
       "version": "0.1.0",
       "author": "marketplace-house",
       "description": "Skeleton-A full-action character (bean eyes, system mouth).",
       "status": "accepted-temporary/device-unverified",
       "mouth_mode": "system",
       "missing_actions": [],
-      "size": 10904,
-      "sha256": "f89cafac50b971360e5e824781531915694e3538233da8b2c84aefa8fef2253f",
-      "download": "cheeked/character.mchar",
-      "preview": "cheeked/preview.png",
-      "dance": "cheeked/dance.gif",
+      "size": 10918,
+      "sha256": "2ed944e76642a458f9ba8d838ba09533f98f3a8d6f730239ac6a154d1e22ebc2",
+      "download": "electric-mouse/character.mchar",
+      "preview": "electric-mouse/preview.png",
+      "dance": "electric-mouse/dance.gif",
       "files": [
         {
           "path": "character.mchar",
-          "size": 10904,
-          "sha256": "f89cafac50b971360e5e824781531915694e3538233da8b2c84aefa8fef2253f"
+          "size": 10918,
+          "sha256": "2ed944e76642a458f9ba8d838ba09533f98f3a8d6f730239ac6a154d1e22ebc2"
         }
       ]
     },

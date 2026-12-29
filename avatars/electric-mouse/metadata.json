@@ -1,0 +1,14 @@
+{
+  "id": "electric-mouse",
+  "label": "Electric Mouse",
+  "version": "0.1.0",
+  "date": "2026-12-28",
+  "author": "marketplace-house",
+  "description": "Skeleton-A full-action character (bean eyes, system mouth).",
+  "status": "accepted-temporary/device-unverified",
+  "mouth_mode": "system",
+  "face_profile": "arc",
+  "missing_actions": [],
+  "size": 10918,
+  "sha256": "2ed944e76642a458f9ba8d838ba09533f98f3a8d6f730239ac6a154d1e22ebc2"
+}
