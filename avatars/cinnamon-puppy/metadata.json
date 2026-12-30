@@ -1,0 +1,20 @@
+{
+  "id": "cinnamon-puppy",
+  "label": "Cinnamon Puppy",
+  "version": "0.1.0",
+  "date": "2026-12-30",
+  "author": "marketplace-house",
+  "description": "Official-style D, head/ears 1:1 mapped, gloves only, separate animated feet, blue flower necklace, solid cinnamon-roll tail (fixed triangle mouth).",
+  "status": "accepted-temporary/device-unverified",
+  "mouth_mode": "fixed",
+  "face_profile": "eyes_only",
+  "missing_actions": [
+    {
+      "action": "speaking",
+      "fallback": "fixed triangle mouth",
+      "reason": "mouth_mode=fixed, eyes_only profile; no speaking mouth motion on device"
+    }
+  ],
+  "size": 10867,
+  "sha256": "d231d566e889f6ea82bc14cab78ba601f0661eb121a0d345ad57cfea765ac52a"
+}
