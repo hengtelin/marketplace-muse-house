@@ -1,12 +1,14 @@
 # Firmware versioning
 
-Status: adopted 2026-12-20. Current release: v1.6.1 (Latest,
-stable). Beta chain v1.6.2-beta.1–beta.13 published as
-prereleases 2026-12-20/21; v1.6.2-beta.14 followed as a
-beta prerelease 2026-12-23; v1.6.2-beta.15 (add-ons +
-update-menu redesign) followed as a beta prerelease
-2026-12-23, with the `addons-v1` pack release published
-immediately before it.
+Status: adopted 2026-12-20, status line updated 2026-12-30.
+Current release: v1.6.1 (Latest, stable, published
+2026-12-20). Beta chain v1.6.2-beta.1–beta.31 published as
+prereleases 2026-12-20–26. v1.6.2-beta.32–beta.42 are
+packaged, NOT published; beta.42 failed HIL (真板自动测试)
+2026-12-30 (Store-open stack overflow reboot, frame_p95
+200ms over the 60ms cap) — do not publish beta.42 as-is.
+This status line is updated on every release AND every
+packaged beta (Lin-approved 2026-12-30, see workflow.md).
 
 Versions are `vMAJOR.MINOR.PATCH` (betas `vX.Y.Z-beta.N`).
 The GitHub tag, **both** embedded firmware version strings
@@ -77,6 +79,27 @@ ship.
   `MuseGadget/<previous version>` absent AND no token strings.
   Prefer the env override; do not also bump the header
   default silently.
+- **One version, one tree** (Lin-approved 2026-12-30). A
+  version number names exactly one source tree. If a second
+  tree appears under the same version, rename the superseded
+  one with a `-SUPERSEDED` suffix or bump the new one to the
+  next beta number; two same-version trees never coexist
+  (origin: beta.31 multilayer vs ota-loop-fix trees).
+- **Release notes state status first** (Lin-approved
+  2026-12-30). Line 1 of every release-notes file is
+  `Status: packaged, NOT published`, `Status: published
+  <date>`, or `Status: HIL failed <date>, do not publish`;
+  when the status changes, edit that line in the same pass
+  (origin: beta.42 notes said "first published beta" while
+  unpublished and HIL-failed).
+- **Bench/HIL builds carry a `-bench` suffix**
+  (Lin-approved 2026-12-30). Test-hook firmware embeds
+  `<version>-bench`, is never published, and never enters
+  an OTA channel, so Settings alone identifies it.
+- **Status line sync** (Lin-approved 2026-12-30): the
+  status line at the top of this file is a fixed item on
+  the release/package checklist, updated in the same pass
+  as the release or package it describes.
 - Exactly one `*-ota.bin` asset per **firmware** release; the
   segmented USB zip is the second asset. The OTA checker
   rejects a firmware release with zero or multiple OTA
