@@ -27,6 +27,7 @@ One doc per key component. Each doc has the same shape:
 | [character-server.md](character-server.md) | Private character distribution server (Muse → gadget via Cloudflare) | Backend live (trial); character-service UI not in v1.5 BIN |
 | [unit-control-push.md](unit-control-push.md) | Muse Wi-Fi push: file.put_url .mchar/background, unit config/alarm/timer, server autopair | Shipped v1.5.2, live-verified 2026-12-18; background/alarm v1.6.0 board check owed |
 | [versioning.md](versioning.md) | Firmware version numbers: major/minor/patch, trials, release rules | Adopted 2026-12-20; v1.6.1 patch example |
+| [test-suite.md](test-suite.md) | Fixed per-release regression suite, publish gate | Approved 2026-12-31; every major beta runs whole suite |
 | [ota-update.md](ota-update.md) | GitHub-release OTA (Settings → Software update) | Shipped; v1.6.1 Latest 2026-12-20, OTA from v1.2+, streaming check + release self-check gate |
 | [batch-flashing.md](batch-flashing.md) | Queue batch-flash pipeline for many boards | Delivered 2026-12-16; first Windows run pending |
 | [p4-board.md](p4-board.md) | Guition JC4880P443 ESP32-P4+C6 board target | Spike built 2026-12-13; hardware-gated |
