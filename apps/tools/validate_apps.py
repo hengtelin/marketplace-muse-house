@@ -133,25 +133,30 @@ HOST_V1 = {"clear", "rect", "circle", "line", "text", "buttons",
 # same host_api 2 / "avatar" feature; whitelist is 25 names).
 HOST_V2_ONLY = {"touch", "tap", "clock", "text2", "text_width",
                 "sprite", "sprite_size", "avatar", "avatar_list",
-                "avatar_actions"}
+                "avatar_actions", "avatar_current", "muse_trigger",
+                "muse_result", "state_report"}
 HOST_OK = {1: HOST_V1, 2: HOST_V1 | HOST_V2_ONLY}
 # Canonical feature order (also the catalog order).
-FEATURES = ["touch", "clock", "text2", "sprites", "avatar"]
+FEATURES = ["touch", "clock", "text2", "sprites", "avatar",
+            "muse_trigger", "state_report"]
 FEATURE_OF_CALL = {"touch": "touch", "tap": "touch", "clock": "clock",
                    "text2": "text2", "text_width": "text2",
                    "sprite": "sprites", "sprite_size": "sprites",
                    "avatar": "avatar", "avatar_list": "avatar",
-                   "avatar_actions": "avatar"}
+                   "avatar_actions": "avatar", "avatar_current": "avatar",
+                   "muse_trigger": "muse_trigger",
+                   "muse_result": "muse_trigger",
+                   "state_report": "state_report"}
 AVATAR_ACTIONS_BETA28 = {"water", "pick", "plant", "shake",
                          "bonk", "throw", "stir", "cast",
                          "fish", "sit", "carry", "talk"}
 AVATAR_ACTIONS = {"idle", "tiptoe", "walk", "wave", "cheer",
                   "paw", "point", "sidehop", "dance",
-                  "sleep"} | AVATAR_ACTIONS_BETA28
+                  "sleep", "eat", "drink", "give"} | AVATAR_ACTIONS_BETA28
 # Core prop catalog for host.avatar's 9th argument (fixed
 # colours); "" = empty paws, "sprite:<name>" = app sprite.
 AVATAR_PROPS = {"can", "hammer", "rod", "bucket", "spoon",
-                "seed", "crop", "item"}
+                "seed", "crop", "item", "snack", "drink", "cup"}
 AVATAR_BUILTINS = {"player", "mapupu", "girl", "ana", "sketchy"}
 AVATAR_CAST_MAX = 4          # player + up to 3 villagers
 AVATAR_ID_RE = re.compile(r"^[a-z0-9_-]{1,31}$")
@@ -819,6 +824,8 @@ def check(app_dir: Path) -> dict:
         "description": m.get("description"), "host_api": m.get("host_api"),
         "features": [f for f in FEATURES if f in declared],
         **({"avatar_cast": declared_cast} if declared_cast else {}),
+        **({"min_firmware": m["min_firmware"]}
+           if m.get("min_firmware") else {}),
         "permissions": m.get("permissions"),
         # v1 fields, kept so an old Store renders a v2 catalog:
         "size": len(code),
