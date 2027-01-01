@@ -1,0 +1,49 @@
+{
+ "assets": [
+  "badges",
+  "bunny",
+  "cloud",
+  "coin",
+  "crop_berry",
+  "crop_carrot",
+  "crop_pumpkin",
+  "decor",
+  "dock",
+  "grass_fg",
+  "house_aframe",
+  "house_mushroom",
+  "house_round",
+  "house_wide",
+  "icons",
+  "items",
+  "pot",
+  "soil",
+  "sparkle",
+  "stall_blue",
+  "stall_green",
+  "stall_purple",
+  "tree_peach",
+  "water_tile"
+ ],
+ "author": "marketplace-house",
+ "avatar_cast": [
+  "player",
+  "ana",
+  "girl",
+  "mapupu"
+ ],
+ "description": "Grow, cook, price and sell; Muse plans AUTO strategy daily.",
+ "entry": "main.lua",
+ "features": [
+  "touch",
+  "clock",
+  "avatar",
+  "sprites"
+ ],
+ "host_api": 2,
+ "id": "market-farm",
+ "instructions": "Uses your characters. No network.",
+ "name": "Market Farm",
+ "permissions": [],
+ "version": "0.16.0"
+}
