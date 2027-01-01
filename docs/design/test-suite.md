@@ -76,6 +76,12 @@ this whole suite, in order, before anyone asks Lin to publish.
   the board sequence must prepend the tap-to-start step the sim
   cannot validate — sim validates app-internal steps only, and
   the three-evidences gate above still judges the board run.
+  Tier 1 full-stack sim (2026-12-31, [fullstack-sim.md](fullstack-sim.md)):
+  the production shell (Apps/Store/Lua) on the host at 320x240,
+  running the same HIL plan text before board dispatch, with a
+  screenshot + state JSON per step. The missing-page=2 Store plan
+  fails there (`app_visible=false`, nothing installs) instead of
+  on the board. Sim PASS earns HIL dispatch only, never board pass.
   Reference: `sim_prerun_market_farm.py` (title -> AUTO 224,168
   -> world+auto; title -> PLAY 96,168 -> howto -> START 160,192
   -> world; evidence in `sim-prerun-evidence/`).
