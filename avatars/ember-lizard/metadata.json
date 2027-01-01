@@ -1,14 +1,19 @@
 {
   "id": "ember-lizard",
   "label": "Ember Lizard",
-  "version": "0.1.0",
-  "date": "2026-12-28",
+  "version": "0.2.0",
+  "date": "2026-12-31",
   "author": "marketplace-house",
-  "description": "Skeleton-A full-action character, no head crest (bean eyes, system mouth).",
-  "status": "accepted-temporary/device-unverified",
+  "description": "Skeleton-A full-action character, no head crest (bean eyes, system mouth). Layered re-export for multi-layer firmware.",
+  "status": "version-limited/multi-layer-only/device-unverified",
   "mouth_mode": "system",
   "face_profile": "arc",
   "missing_actions": [],
-  "size": 9809,
-  "sha256": "f5cc9a76e21f01ed3d8053e5e5a18610f2cee47936f30f6ed06ddb6996322519"
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 9832,
+  "sha256": "1281142a6c5318aa8b2bf7fb20451c059a4a3eb785d06dac8452158f4128af32"
 }
