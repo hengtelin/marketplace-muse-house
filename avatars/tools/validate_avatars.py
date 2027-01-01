@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Validate the avatar pool and (re)generate avatars/catalog.json.
+"""Validate the avatar pool and (re)generate avatars/catalog-v2.json.
 
-Mirrors apps/tools/validate_apps.py: the catalog is generated, never
+catalog.json (v1) is FROZEN: shipped firmware before beta.43 fetches
+it and cannot gate version-limited entries, so it must never change
+(its sha256 is pinned below). Beta.43+ firmware fetches
+catalog-v2.json, whose entries declare min_firmware / requires /
+render_path and whose .mchar files carry the matching in-file
+0x8007 MIN_FIRMWARE declaration. The v2 catalog is generated, never
 hand-edited; CI / reviewers run this with --check so a stale catalog
-fails. Stdlib only; parses .mchar the way firmware/sd-characters/
-mchar.c does (header, CRC32, TLV walk, caps, figure minima,
-landmark relations) plus the skippable 0x8004 rigid-bone and
-0x8006 multi-layer sections (unknown skippable sections are ignored
-by old firmware, which renders the flattened rest fallback).
+fails. Stdlib only; parses .mchar the way the firmware mchar.c does
+(header, CRC32, TLV walk, caps, figure minima, landmark relations)
+plus the skippable 0x8004 rigid-bone, 0x8006 multi-layer and
+0x8007 minimum-firmware sections.
 
 Usage:
   python3 avatars/tools/validate_avatars.py           # rewrite catalog
@@ -25,6 +29,11 @@ AVATARS = os.path.dirname(HERE)
 MAX_FILE = 65536
 MAX_LAYERS = 12
 MAX_LAYER_PIXELS = 49152
+# Frozen v1 catalog (pre-beta.43 firmware). Changing it needs a
+# deliberate edit here and a design-doc update; see avatar-pool.md.
+FROZEN_V1_CATALOG_SHA256 = (
+    "e0d10a6c8aa0eeb9a123b64b432314af80f6bd08dff9d0488df7e575d56c93eb")
+CAPABILITY_FLAGS = {"multi_layer_render": 0x01}
 
 
 class AvatarError(Exception):
@@ -230,7 +239,24 @@ def parse_mchar(data, what="character.mchar"):
         if crop_i != rest_idx or crop_m != rest_msk:
             raise AvatarError(f"{what}: layer composite != flattened rest")
 
+    min_firmware = ""
+    requires_flags = 0
+    if 0x8007 in secs:
+        payload = secs[0x8007]
+        if not (4 <= len(payload) <= 35) or payload[0] != 1 or \
+                payload[2] or payload[3]:
+            raise AvatarError(f"{what}: MIN_FIRMWARE malformed")
+        requires_flags = payload[1]
+        try:
+            min_firmware = payload[4:].decode("ascii")
+        except UnicodeDecodeError:
+            raise AvatarError(f"{what}: MIN_FIRMWARE not ASCII")
+        if min_firmware and (not min_firmware[0].isalnum() or
+                             any(not (c.isalnum() or c in ".-")
+                                 for c in min_firmware)):
+            raise AvatarError(f"{what}: MIN_FIRMWARE bad version string")
     return dict(id=cid, display=display, frame_id=frame_id, flags=flags,
+                min_firmware=min_firmware, requires_flags=requires_flags,
                 size=len(data), rest_w=rest_w, rest_h=rest_h,
                 rest_ox=rest_ox, rest_oy=rest_oy, accent=accent,
                 face_profile=face_profile, rigid=rigid,
@@ -243,7 +269,7 @@ def sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build_catalog():
+def build_catalog_v2():
     entries = []
     for name in sorted(os.listdir(AVATARS)):
         folder = os.path.join(AVATARS, name)
@@ -253,13 +279,33 @@ def build_catalog():
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         for field in ("id", "label", "version", "author", "description",
-                      "status", "mouth_mode", "missing_actions"):
+                      "status", "mouth_mode", "missing_actions",
+                      "min_firmware", "requires", "render_path"):
             if field not in meta:
                 raise AvatarError(f"{name}/metadata.json: missing {field}")
         if meta["id"] != name:
             raise AvatarError(f"{name}: metadata id {meta['id']} != folder")
         if meta["mouth_mode"] not in ("system", "fixed"):
             raise AvatarError(f"{name}: mouth_mode must be system|fixed")
+        # The beta.43 Store parser accepts missing_actions only as a
+        # short list of action-id strings; anything else hides the
+        # entry. Keep fallback prose in metadata "note", not here.
+        ma = meta["missing_actions"]
+        if not isinstance(ma, list) or len(ma) > 16 or any(
+                not isinstance(a, str) or not a or len(a) > 24 or
+                any(not (c.islower() or c.isdigit() or c in "_-")
+                    for c in a) for a in ma):
+            raise AvatarError(
+                f"{name}: missing_actions must be action-id strings")
+        if meta["render_path"] not in ("layered", "flattened"):
+            raise AvatarError(f"{name}: render_path must be layered|flattened")
+        if not isinstance(meta["requires"], list) or any(
+                r not in CAPABILITY_FLAGS for r in meta["requires"]):
+            raise AvatarError(f"{name}: requires has unknown capability")
+        if meta["render_path"] == "layered" and \
+                "multi_layer_render" not in meta["requires"]:
+            raise AvatarError(
+                f"{name}: layered entry must require multi_layer_render")
         mchar_path = os.path.join(folder, "character.mchar")
         with open(mchar_path, "rb") as f:
             data = f.read()
@@ -268,6 +314,19 @@ def build_catalog():
             raise AvatarError(
                 f"{name}: .mchar id/display {parsed['id']}/{parsed['display']}"
                 f" != metadata {meta['id']}/{meta['label']}")
+        # In-file 0x8007 must match the catalog declaration exactly;
+        # the Store refuses the install on any mismatch.
+        want_flags = 0
+        for r in meta["requires"]:
+            want_flags |= CAPABILITY_FLAGS[r]
+        if parsed["min_firmware"] != meta["min_firmware"] or \
+                parsed["requires_flags"] != want_flags:
+            raise AvatarError(
+                f"{name}: 0x8007 {parsed['min_firmware']}/"
+                f"{parsed['requires_flags']} != metadata "
+                f"{meta['min_firmware']}/{want_flags}")
+        if meta["render_path"] == "layered" and not parsed["layers"]:
+            raise AvatarError(f"{name}: layered entry has no layers")
         digest = sha256_hex(data)
         if meta.get("sha256") not in (None, digest) or \
                 meta.get("size") not in (None, len(data)):
@@ -299,14 +358,28 @@ def build_catalog():
             "dance": f"{name}/dance.gif",
             "files": [{"path": "character.mchar", "size": len(data),
                        "sha256": digest}],
+            "min_firmware": meta["min_firmware"],
+            "requires": meta["requires"],
+            "render_path": meta["render_path"],
         })
-    return {"catalog_version": 1, "avatars": entries}
+    return {"catalog_version": 2, "avatars": entries}
+
+
+def check_frozen_v1():
+    path = os.path.join(AVATARS, "catalog.json")
+    with open(path, "rb") as f:
+        digest = sha256_hex(f.read())
+    if digest != FROZEN_V1_CATALOG_SHA256:
+        raise AvatarError(
+            "avatars/catalog.json changed; the v1 catalog is frozen "
+            "for pre-beta.43 firmware (see avatar-pool.md)")
 
 
 def main():
-    catalog = build_catalog()
+    check_frozen_v1()
+    catalog = build_catalog_v2()
     text = json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"
-    path = os.path.join(AVATARS, "catalog.json")
+    path = os.path.join(AVATARS, "catalog-v2.json")
     if "--check" in sys.argv[1:]:
         try:
             with open(path, encoding="utf-8") as f:
@@ -314,10 +387,11 @@ def main():
         except OSError:
             current = ""
         if current != text:
-            print("avatars/catalog.json is stale; run "
+            print("avatars/catalog-v2.json is stale; run "
                   "python3 avatars/tools/validate_avatars.py")
             return 1
-        print(f"catalog ok: {len(catalog['avatars'])} avatars")
+        print(f"catalog-v2 ok: {len(catalog['avatars'])} avatars, "
+              "v1 catalog frozen")
         return 0
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)

@@ -1,13 +1,18 @@
 {
-  "author": "marketplace-house",
-  "date": "2026-12-29",
-  "description": "Skeleton-A full-action character (bean eyes, system mouth, head in front of shell).",
   "id": "bubble-turtle",
   "label": "Bubble Turtle",
-  "missing_actions": [],
+  "version": "0.2.0",
+  "date": "2026-12-31",
+  "author": "marketplace-house",
+  "description": "Skeleton-A full-action character (bean eyes, system mouth, head in front of shell). Layered re-export for multi-layer firmware.",
+  "status": "version-limited/multi-layer-only/device-unverified",
   "mouth_mode": "system",
-  "sha256": "f73d585b19d30aef6fbef92946d16e23c4225c78780a77219d1c0630c3d54bef",
-  "size": 10893,
-  "status": "accepted-temporary/device-unverified",
-  "version": "0.1.0"
+  "missing_actions": [],
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 10916,
+  "sha256": "b660eb0be24042ff6dfb9980a50af13988bb642f4fd58a0d6110290f5c47ae43"
 }

@@ -1,0 +1,200 @@
+{
+  "catalog_version": 2,
+  "avatars": [
+    {
+      "id": "bubble-turtle",
+      "label": "Bubble Turtle",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character (bean eyes, system mouth, head in front of shell). Layered re-export for multi-layer firmware.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 10916,
+      "sha256": "b660eb0be24042ff6dfb9980a50af13988bb642f4fd58a0d6110290f5c47ae43",
+      "download": "bubble-turtle/character.mchar",
+      "preview": "bubble-turtle/preview.png",
+      "dance": "bubble-turtle/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 10916,
+          "sha256": "b660eb0be24042ff6dfb9980a50af13988bb642f4fd58a0d6110290f5c47ae43"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "cinnamon-puppy",
+      "label": "Cinnamon Puppy",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Official-style D, head/ears 1:1 mapped, gloves only, separate animated feet, blue flower necklace, solid cinnamon-roll tail (fixed triangle mouth). Layered re-export for multi-layer firmware.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "fixed",
+      "missing_actions": [
+        "speaking"
+      ],
+      "size": 10890,
+      "sha256": "f108f2ac6f0e1d0689c3c2a8f138ebe162dc1e9c0b07ad7ebe5a8dc0e20ca1fe",
+      "download": "cinnamon-puppy/character.mchar",
+      "preview": "cinnamon-puppy/preview.png",
+      "dance": "cinnamon-puppy/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 10890,
+          "sha256": "f108f2ac6f0e1d0689c3c2a8f138ebe162dc1e9c0b07ad7ebe5a8dc0e20ca1fe"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "cloud-puppy",
+      "label": "Cloud Puppy",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Likeness-max B, gloves only at upper-body sides, separate animated feet, blue bow (fixed w mouth). Layered re-export for multi-layer firmware.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "fixed",
+      "missing_actions": [
+        "speaking"
+      ],
+      "size": 15956,
+      "sha256": "646429bc0fae17f5a136ebc27a5641ca3ac73b11f4cecec066e39fdf9968c8cf",
+      "download": "cloud-puppy/character.mchar",
+      "preview": "cloud-puppy/preview.png",
+      "dance": "cloud-puppy/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 15956,
+          "sha256": "646429bc0fae17f5a136ebc27a5641ca3ac73b11f4cecec066e39fdf9968c8cf"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "electric-mouse",
+      "label": "Electric Mouse",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character, gloves only, layered re-export (bean eyes, system mouth).",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 10775,
+      "sha256": "5e5d3855988a65a72d7c2d75b3724a05cc035b28d39cdb27057bb03e3cd3dc56",
+      "download": "electric-mouse/character.mchar",
+      "preview": "electric-mouse/preview.png",
+      "dance": "electric-mouse/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 10775,
+          "sha256": "5e5d3855988a65a72d7c2d75b3724a05cc035b28d39cdb27057bb03e3cd3dc56"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "ember-lizard",
+      "label": "Ember Lizard",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character, no head crest (bean eyes, system mouth). Layered re-export for multi-layer firmware.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 9832,
+      "sha256": "1281142a6c5318aa8b2bf7fb20451c059a4a3eb785d06dac8452158f4128af32",
+      "download": "ember-lizard/character.mchar",
+      "preview": "ember-lizard/preview.png",
+      "dance": "ember-lizard/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 9832,
+          "sha256": "1281142a6c5318aa8b2bf7fb20451c059a4a3eb785d06dac8452158f4128af32"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "mingu",
+      "label": "Mingu",
+      "version": "0.1.0",
+      "author": "marketplace-house",
+      "description": "Round-head penguin, gloves only, separate animated feet, white-ring eyes, fixed red oval beak. A skeleton-full.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "fixed",
+      "missing_actions": [
+        "speaking"
+      ],
+      "size": 8802,
+      "sha256": "07a748b863f938e1a168aeef552462ae9e9e5a2b762053f47b5a335d688a279c",
+      "download": "mingu/character.mchar",
+      "preview": "mingu/preview.png",
+      "dance": "mingu/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 8802,
+          "sha256": "07a748b863f938e1a168aeef552462ae9e9e5a2b762053f47b5a335d688a279c"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    },
+    {
+      "id": "yellow-dog",
+      "label": "Yellow Dog",
+      "version": "0.2.0",
+      "author": "marketplace-house",
+      "description": "Skeleton-A full-action character, gloves only (bean eyes, system mouth). Layered re-export for multi-layer firmware.",
+      "status": "version-limited/multi-layer-only/device-unverified",
+      "mouth_mode": "system",
+      "missing_actions": [],
+      "size": 8711,
+      "sha256": "6d4bf893b4c286c721dd3fe8d6b9cc4a6b4967c1a37b27fa5c63d2c9e5c2b94d",
+      "download": "yellow-dog/character.mchar",
+      "preview": "yellow-dog/preview.png",
+      "dance": "yellow-dog/dance.gif",
+      "files": [
+        {
+          "path": "character.mchar",
+          "size": 8711,
+          "sha256": "6d4bf893b4c286c721dd3fe8d6b9cc4a6b4967c1a37b27fa5c63d2c9e5c2b94d"
+        }
+      ],
+      "min_firmware": "1.6.2-beta.43",
+      "requires": [
+        "multi_layer_render"
+      ],
+      "render_path": "layered"
+    }
+  ]
+}
