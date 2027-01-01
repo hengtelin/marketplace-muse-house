@@ -1,4 +1,4 @@
--- Market Farm prototype v7 (beta.28 avatar actions + props) (2026-12-25 design, GAME_DESIGN.md).
+-- Muse Village (Market Farm) prototype v7 (beta.28 avatar actions + props) (2026-12-25 design, GAME_DESIGN.md).
 -- Side-scrolling farm + MP-house market stall for the Muse gadget.
 -- Grow crops (ABC grades; freshness IS the grade: A->B->C,
 -- one step per day, C is the floor and never disappears),
@@ -2709,8 +2709,9 @@ local function draw_title()
   stall_draw(700, player_stall_sprite(), nil, player_stall_sign(), G.stall)
   draw_avatar("player", 160, 146, 64, "wave", false, 1)
   cream_card(52, 16, 216, 52, C.orange)
-  text_c(160, 26, "MARKET FARM", C.ink, 2)
-  text_c(160, 50, "GROW - COOK - SELL", C.muted, 1)
+  G.display_name = "Muse Village"  -- app id stays market-farm (save/Store upgrade)
+  text_c(160, 26, "MUSE VILLAGE", C.ink, 2)
+  text_c(160, 50, "MARKET FARM - GROW COOK SELL", C.muted, 1)
   btn(40, 146, 112, 44, C.mintD, "PLAY", C.white, 2)  -- hit 120x48
   spr("sparkle", 130, 156, 1)
   btn(168, 146, 112, 44, C.blue, "AUTO", C.white, 2)  -- hit 120x48

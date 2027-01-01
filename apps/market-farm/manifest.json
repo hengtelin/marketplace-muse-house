@@ -32,7 +32,7 @@
   "girl",
   "mapupu"
  ],
- "description": "Grow, cook, price and sell; Muse plans AUTO strategy daily.",
+ "description": "Muse Village: Market Farm. Grow, cook, price and sell; Muse plans AUTO strategy daily.",
  "entry": "main.lua",
  "features": [
   "touch",
@@ -43,7 +43,7 @@
  "host_api": 2,
  "id": "market-farm",
  "instructions": "Uses your characters. No network.",
- "name": "Market Farm",
+ "name": "Muse Village",
  "permissions": [],
- "version": "0.16.0"
+ "version": "0.16.1"
 }
