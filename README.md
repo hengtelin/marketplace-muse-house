@@ -128,6 +128,14 @@ This repository is the Marketplace House project home:
   for firmware contributors: build/flash, simulation testing,
   independent review loops, memory/perf checks, the OTA self-check
   gate, and the beta-first release process.
+- The **dev harness docs** for a developer's Muse —
+  [firmware eval](docs/design/firmware-eval-harness.md),
+  [avatar dev](docs/design/avatar-dev-harness.md), and
+  [game dev](docs/design/game-dev-harness.md), and
+  [simulation system](docs/design/simulation-system.md): how builds,
+  characters, and games are evaluated and handed off.
+  Development/evaluation process only; runtime contracts live
+  in the per-component system design docs they reference.
 - The **Marketplace Muse House skill**
   ([`skill/marketplace_muse_house/`](skill/marketplace_muse_house/SKILL.md))
   that teaches a user's Muse to operate the gadget: origin-device
