@@ -1,19 +1,52 @@
 # Avatar pool (repo `avatars/` folder + Store Avatars tab)
 
-Status: pool format + first entries prepared 2026-12-28
-(Electric Mouse, Ember Lizard no-crest, Bubble Turtle; all skeleton-A full-action,
-`accepted-temporary/device-unverified`). Store Avatars + Backgrounds tabs implemented 2026-12-28/29,
-board render/switch passed HIL 2026-12-29; install/select/
-update/remove on a paired board still owed. Not published
-as a firmware release yet (rides beta.42 line). No device push was used to prepare this; characters
-reach a gadget only through the Store install flow below (or the
-existing Muse push / microSD routes).
+Status: pool live in the Store Avatars tab (beta.42 line, board
+render/switch passed HIL 2026-12-29). Beta.43 published
+2026-12-31 with multi-layer rendering and Store gating;
+`avatars/catalog-v2.json` went live 2026-12-31 with the layered
+re-export of the six pool characters (version 0.2.0) plus Mingu
+(0.1.0), all `min_firmware: "1.6.2-beta.43"`,
+`requires: ["multi_layer_render"]`, `render_path: "layered"`,
+status `version-limited/multi-layer-only/device-unverified`
+(board install/select from catalog-v2 still owed). The v1
+`avatars/catalog.json` is frozen for pre-beta.43 firmware and
+must not change; its sha256 is pinned in
+`avatars/tools/validate_avatars.py`. Characters reach a gadget
+only through the Store install flow below (or the existing Muse
+push / microSD routes).
+
+## Version-limited entries (catalog v2, beta.43+)
+
+- Beta.43+ firmware fetches `avatars/catalog-v2.json`
+  (`catalog_version: 2`). Every entry declares `min_firmware`,
+  `requires` (capability flags) and `render_path` beside the v1
+  fields; `missing_actions` is a list of action-id strings.
+- Each `.mchar` carries an in-file `0x8007` MIN_FIRMWARE
+  declaration (`ver=1, flags` bit0 = `multi_layer_render`,
+  reserved 0, ASCII version string) that must equal the catalog
+  declaration exactly; the Store re-checks the gate before
+  download and at commit, and refuses a mismatch with nothing
+  installed. `render_path: "layered"` also requires decoded
+  layers in the file.
+- Old firmware keeps fetching the frozen v1 catalog, which never
+  lists a version-limited entry. The layered files replace the
+  same `<id>/character.mchar` paths, so a fresh install from the
+  v1 catalog on old firmware fails size/hash verification rather
+  than installing a character that would show junction gaps;
+  already-installed copies are unaffected. This is the intended
+  gate: shipped old firmware cannot be taught new fields.
+- Yellow Dog note: its beret rigid selector originally used
+  mask 4 (face), which the parser drops, discarding the whole
+  layer set. The 0.2.0 re-export corrects the beret pixels and
+  selector to mask 5 (appendage); rest colours are unchanged and
+  the file now parses with 7 layers on the beta.43 parser.
 
 ## User steps
 
 1. Apps → **Store** gains two tabs: **Apps** (existing Lua app
    catalog) and **Avatars** (this pool). The Avatars tab fetches
-   `avatars/catalog.json` and lists each character: label,
+   `avatars/catalog-v2.json` on beta.43+ (frozen v1
+   `avatars/catalog.json` before that) and lists each character: label,
    description, version, size, and state (not installed /
    installed / update available / selected). A character whose
    `mouth_mode` is `fixed`, or with non-empty `missing_actions`,
