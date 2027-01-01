@@ -1,20 +1,22 @@
 {
   "id": "cinnamon-puppy",
   "label": "Cinnamon Puppy",
-  "version": "0.1.0",
-  "date": "2026-12-30",
+  "version": "0.2.0",
+  "date": "2026-12-31",
   "author": "marketplace-house",
-  "description": "Official-style D, head/ears 1:1 mapped, gloves only, separate animated feet, blue flower necklace, solid cinnamon-roll tail (fixed triangle mouth).",
-  "status": "accepted-temporary/device-unverified",
+  "description": "Official-style D, head/ears 1:1 mapped, gloves only, separate animated feet, blue flower necklace, solid cinnamon-roll tail (fixed triangle mouth). Layered re-export for multi-layer firmware.",
+  "status": "version-limited/multi-layer-only/device-unverified",
   "mouth_mode": "fixed",
   "face_profile": "eyes_only",
   "missing_actions": [
-    {
-      "action": "speaking",
-      "fallback": "fixed triangle mouth",
-      "reason": "mouth_mode=fixed, eyes_only profile; no speaking mouth motion on device"
-    }
+    "speaking"
   ],
-  "size": 10867,
-  "sha256": "d231d566e889f6ea82bc14cab78ba601f0661eb121a0d345ad57cfea765ac52a"
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 10890,
+  "sha256": "f108f2ac6f0e1d0689c3c2a8f138ebe162dc1e9c0b07ad7ebe5a8dc0e20ca1fe",
+  "note": "Fixed triangle mouth; no speaking mouth motion on device."
 }
