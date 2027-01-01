@@ -1,0 +1,22 @@
+{
+  "id": "mingu",
+  "label": "Mingu",
+  "version": "0.1.0",
+  "date": "2026-12-31",
+  "author": "marketplace-house",
+  "description": "Round-head penguin, gloves only, separate animated feet, white-ring eyes, fixed red oval beak. A skeleton-full.",
+  "status": "version-limited/multi-layer-only/device-unverified",
+  "mouth_mode": "fixed",
+  "face_profile": "eyes_only",
+  "missing_actions": [
+    "speaking"
+  ],
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 8802,
+  "sha256": "07a748b863f938e1a168aeef552462ae9e9e5a2b762053f47b5a335d688a279c",
+  "note": "Fixed red oval beak; no speaking mouth motion on device. Lin approved pool entry 2026-12-31 as Mingu (A skeleton-full)."
+}
