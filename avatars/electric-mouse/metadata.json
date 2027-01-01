@@ -1,14 +1,19 @@
 {
   "id": "electric-mouse",
   "label": "Electric Mouse",
-  "version": "0.1.0",
-  "date": "2026-12-28",
+  "version": "0.2.0",
+  "date": "2026-12-31",
   "author": "marketplace-house",
-  "description": "Skeleton-A full-action character (bean eyes, system mouth).",
-  "status": "accepted-temporary/device-unverified",
+  "description": "Skeleton-A full-action character, gloves only, layered re-export (bean eyes, system mouth).",
+  "status": "version-limited/multi-layer-only/device-unverified",
   "mouth_mode": "system",
   "face_profile": "arc",
   "missing_actions": [],
-  "size": 10918,
-  "sha256": "2ed944e76642a458f9ba8d838ba09533f98f3a8d6f730239ac6a154d1e22ebc2"
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 10775,
+  "sha256": "5e5d3855988a65a72d7c2d75b3724a05cc035b28d39cdb27057bb03e3cd3dc56"
 }
