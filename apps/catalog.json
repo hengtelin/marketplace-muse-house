@@ -2,21 +2,74 @@
   "catalog_version": 2,
   "apps": [
     {
-      "id": "market-farm",
-      "name": "Market Farm",
-      "version": "0.16.0",
+      "id": "farm",
+      "name": "Tiny Farm",
+      "version": "0.1.0",
       "author": "marketplace-house",
-      "description": "Grow, cook, price and sell; Muse plans AUTO strategy daily.",
+      "description": "Sprite farm sample: tap crops to grow and harvest coins.",
+      "host_api": 2,
+      "features": [
+        "touch",
+        "sprites"
+      ],
+      "permissions": [],
+      "size": 2579,
+      "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64",
+      "files": [
+        {
+          "path": "assets/crop.mspr",
+          "size": 966,
+          "sha256": "e98b0c97bbc770c7136626aa0754f67f08884d9429fac76b42e9535184319074"
+        },
+        {
+          "path": "assets/house.mspr",
+          "size": 1090,
+          "sha256": "3e11c5a00d9a1db4b518c8cdcaf34df6ed647eaf7b1d02382f3db0bba353dcd2"
+        },
+        {
+          "path": "assets/icon.mspr",
+          "size": 310,
+          "sha256": "0c6f9b7710a116a8f8832b4cae70aa73c17debafb6fabe5174247719a9c60d85"
+        },
+        {
+          "path": "assets/tree.mspr",
+          "size": 662,
+          "sha256": "fdc7cd5a40cd3ae667dd4818647dea79cb4d8b7fca2d1f55024d205da8680156"
+        },
+        {
+          "path": "main.lua",
+          "size": 2579,
+          "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64"
+        },
+        {
+          "path": "manifest.json",
+          "size": 401,
+          "sha256": "695646b2e84f0017ea7e7375aabe2a003c2b2263f3b29bcb3f86a548e5a7c283"
+        }
+      ]
+    },
+    {
+      "id": "market-farm",
+      "name": "Muse Village",
+      "version": "0.16.1",
+      "author": "marketplace-house",
+      "description": "Muse Village: Market Farm. Grow, cook, price and sell; Muse plans AUTO strategy daily.",
       "host_api": 2,
       "features": [
         "touch",
         "clock",
-        "avatar",
-        "sprites"
+        "sprites",
+        "avatar"
+      ],
+      "avatar_cast": [
+        "player",
+        "ana",
+        "girl",
+        "mapupu"
       ],
       "permissions": [],
-      "size": 171917,
-      "sha256": "f04277b3493bc3c066edcf7c9ba20661a3d10d1e32dc230a239d909868f38b07",
+      "size": 172027,
+      "sha256": "f3916637c70716703e09d92beb232edb92d495a9b295170c6233cd717ceffa22",
       "files": [
         {
           "path": "assets/badges.mspr",
@@ -140,60 +193,13 @@
         },
         {
           "path": "main.lua",
-          "size": 171917,
-          "sha256": "f04277b3493bc3c066edcf7c9ba20661a3d10d1e32dc230a239d909868f38b07"
+          "size": 172027,
+          "sha256": "f3916637c70716703e09d92beb232edb92d495a9b295170c6233cd717ceffa22"
         },
         {
           "path": "manifest.json",
-          "size": 777,
-          "sha256": "1856d8e00fe441e79b5e932136a7b8220f1f488a9d013abadbf71c83a8c274af"
-        }
-      ]
-    },
-    {
-      "id": "farm",
-      "name": "Tiny Farm",
-      "version": "0.1.0",
-      "author": "marketplace-house",
-      "description": "Sprite farm sample: tap crops to grow and harvest coins.",
-      "host_api": 2,
-      "features": [
-        "touch",
-        "sprites"
-      ],
-      "permissions": [],
-      "size": 2579,
-      "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64",
-      "files": [
-        {
-          "path": "assets/crop.mspr",
-          "size": 966,
-          "sha256": "e98b0c97bbc770c7136626aa0754f67f08884d9429fac76b42e9535184319074"
-        },
-        {
-          "path": "assets/house.mspr",
-          "size": 1090,
-          "sha256": "3e11c5a00d9a1db4b518c8cdcaf34df6ed647eaf7b1d02382f3db0bba353dcd2"
-        },
-        {
-          "path": "assets/icon.mspr",
-          "size": 310,
-          "sha256": "0c6f9b7710a116a8f8832b4cae70aa73c17debafb6fabe5174247719a9c60d85"
-        },
-        {
-          "path": "assets/tree.mspr",
-          "size": 662,
-          "sha256": "fdc7cd5a40cd3ae667dd4818647dea79cb4d8b7fca2d1f55024d205da8680156"
-        },
-        {
-          "path": "main.lua",
-          "size": 2579,
-          "sha256": "c078bfa94a3354a0f310947f82029c21257d6e42186c1d906edc0676d8357e64"
-        },
-        {
-          "path": "manifest.json",
-          "size": 401,
-          "sha256": "695646b2e84f0017ea7e7375aabe2a003c2b2263f3b29bcb3f86a548e5a7c283"
+          "size": 805,
+          "sha256": "6998668479223c3f67221fa5180d304c4126ad52aeca097d18a3d1824acc2b18"
         }
       ]
     },
