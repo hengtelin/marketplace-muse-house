@@ -2,6 +2,155 @@
   "catalog_version": 2,
   "apps": [
     {
+      "id": "market-farm",
+      "name": "Market Farm",
+      "version": "0.16.0",
+      "author": "marketplace-house",
+      "description": "Grow, cook, price and sell; Muse plans AUTO strategy daily.",
+      "host_api": 2,
+      "features": [
+        "touch",
+        "clock",
+        "avatar",
+        "sprites"
+      ],
+      "permissions": [],
+      "size": 171917,
+      "sha256": "f04277b3493bc3c066edcf7c9ba20661a3d10d1e32dc230a239d909868f38b07",
+      "files": [
+        {
+          "path": "assets/badges.mspr",
+          "size": 572,
+          "sha256": "157b18d9c7c316d22fc7f23a23d38ce0160523ee39b06cd564f4bddcb458c3e5"
+        },
+        {
+          "path": "assets/bunny.mspr",
+          "size": 1318,
+          "sha256": "3ebfc3a91640adb54c375a9847cedf8d04efebd1a6d31439d6175f84091db555"
+        },
+        {
+          "path": "assets/cloud.mspr",
+          "size": 874,
+          "sha256": "04a28cbef0f25dd91946e6c34aa1181e0bc069c46d757b29a4f6473a45b26967"
+        },
+        {
+          "path": "assets/coin.mspr",
+          "size": 722,
+          "sha256": "1809c470667786ea2a017caa68381d671627a9986b30fc8992ec6658c6c193dd"
+        },
+        {
+          "path": "assets/crop_berry.mspr",
+          "size": 1302,
+          "sha256": "175669d53fac3d779bf4b56de38bc8d0edb04f2ea72316c2ba003a83cea3390e"
+        },
+        {
+          "path": "assets/crop_carrot.mspr",
+          "size": 1306,
+          "sha256": "8fc2e46f6e497caef116801949566680de9d415ed03d4781012424c9c190a590"
+        },
+        {
+          "path": "assets/crop_pumpkin.mspr",
+          "size": 1288,
+          "sha256": "0492bd667c67e65bf96ac7394e4aca5e577d1b1be35bfecfe76744e1f2e8ea48"
+        },
+        {
+          "path": "assets/decor.mspr",
+          "size": 5258,
+          "sha256": "b6eaeed6464b64367c66cb5a6a201e1052de1ac400f5ccbe00d550592114239e"
+        },
+        {
+          "path": "assets/dock.mspr",
+          "size": 1522,
+          "sha256": "186e64b41a6c4bf263de4d49f4295c538d8d824e98cb42e21ff230a8981b59e5"
+        },
+        {
+          "path": "assets/grass_fg.mspr",
+          "size": 3454,
+          "sha256": "c49e47ef67ce0e9bfa9560b36ed6b7965c6414bef9f5d222a553cc9905035572"
+        },
+        {
+          "path": "assets/house_aframe.mspr",
+          "size": 2760,
+          "sha256": "589f7dbb85212541dd15b9336c954cba5eaf175c7460a0595fb602345cff27f3"
+        },
+        {
+          "path": "assets/house_mushroom.mspr",
+          "size": 7464,
+          "sha256": "91a910250e1f975ade88e3176142a50e72c38e533e7bd484ebedff923e1f8a5d"
+        },
+        {
+          "path": "assets/house_round.mspr",
+          "size": 2946,
+          "sha256": "9c2b30ee6b31480f53415afc11e31d2865cf62c7c6034d74a3999b905aa6e9f6"
+        },
+        {
+          "path": "assets/house_wide.mspr",
+          "size": 2668,
+          "sha256": "2cf72900903a4170cf963fd9057fc068b6c3a5faa24a32d4c3a7fc51212dbbe4"
+        },
+        {
+          "path": "assets/icons.mspr",
+          "size": 1580,
+          "sha256": "0e36e82b0a447ad43bbb8044239bc12cee2586108a191dcaf46ab42bb0b44c32"
+        },
+        {
+          "path": "assets/items.mspr",
+          "size": 2088,
+          "sha256": "71303cadaddeed5d2367ad48c62292899f479d8d3795da6f9cb0df9bae8b2f6c"
+        },
+        {
+          "path": "assets/pot.mspr",
+          "size": 1304,
+          "sha256": "4bd608037a2d2d1f4fc1ade60ef5cf28d623890bd4f6c1d7743fbaf73bc316be"
+        },
+        {
+          "path": "assets/soil.mspr",
+          "size": 516,
+          "sha256": "2c2d26db382e255b9029227973a7646309d1d925ea7502ec6c662db9dda4760c"
+        },
+        {
+          "path": "assets/sparkle.mspr",
+          "size": 324,
+          "sha256": "77e954245d4a4a713f575cf89a55585010b50ee5d042e65b3b77a2bf3318527a"
+        },
+        {
+          "path": "assets/stall_blue.mspr",
+          "size": 4254,
+          "sha256": "28403d80aec8bc86acb31027f3b97ec31649afae6b03da1405bcb742e7c0879d"
+        },
+        {
+          "path": "assets/stall_green.mspr",
+          "size": 4246,
+          "sha256": "65fff835aafce700291771c073a1d8bf42686bb345220ed33bae9c45e422fa02"
+        },
+        {
+          "path": "assets/stall_purple.mspr",
+          "size": 4246,
+          "sha256": "991f3cc24a59a9d1259988096cb71ce43e543d91796ada830fff8e289471b2d0"
+        },
+        {
+          "path": "assets/tree_peach.mspr",
+          "size": 11932,
+          "sha256": "141a95ea6b6e18441f2eb5ceb5c03049139a48fb3432a695a740a9669da24030"
+        },
+        {
+          "path": "assets/water_tile.mspr",
+          "size": 2850,
+          "sha256": "a16295a0f1dd47185a39e4179f0da15fb3e320ed9b500bffd684c4782841654b"
+        },
+        {
+          "path": "main.lua",
+          "size": 171917,
+          "sha256": "f04277b3493bc3c066edcf7c9ba20661a3d10d1e32dc230a239d909868f38b07"
+        },
+        {
+          "path": "manifest.json",
+          "size": 777,
+          "sha256": "1856d8e00fe441e79b5e932136a7b8220f1f488a9d013abadbf71c83a8c274af"
+        }
+      ]
+    },
+    {
       "id": "farm",
       "name": "Tiny Farm",
       "version": "0.1.0",
