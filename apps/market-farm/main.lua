@@ -13,7 +13,7 @@
 -- take over. Exit is the core button, as always.
 
 local W, H = 320, 240
-local WORLD = 1875  -- lengthened for single-row farm (Lin 2026-12-27)
+local WORLD = 2090  -- + first wasteland lot past the lake (v0.18)
 
 -- ============================================================
 -- MUSE CONFIG  --  your Muse edits ONLY this block.
@@ -68,10 +68,16 @@ local MUSE_CONFIG = {
   dialogue = {
     greeting = "WELCOME TO LIN'S FARM!",
     idle = {"NICE DAY!", "GROW, COOK, SELL!", "MY MUSE PLANNED THIS"},
-    villager = {  -- shown when chatting at the decor stall
+    villager = {  -- legacy lines; pack below wins when present
       ana  = "ANA: TRY PUMPKIN + PEACH!",
       girl = "GIRL: YOUR STALL LOOKS GREAT!",
     },
+    -- daily dialogue pack override shape (v0.18): per character
+    -- id, per tier, up to 3 lines + one recipe hint. Placeholders
+    -- {buys} {gifts} {orders} {gift} {room} {tier} are filled
+    -- from villager memory. A plan response may carry the same
+    -- shape as dialogue_pack; game sanitizes length/count.
+    pack = nil,
   },
 }
 local function muse_on() return MUSE_CONFIG.enabled end
@@ -89,8 +95,8 @@ local C = {
 }
 
 local ITEMS = {
-  pumpkin={name="PUMPKIN", price=120, col=0xF7A04A},
-  carrot={name="CARROT", price=40, col=0xF28C28},
+  pumpkin={name="PUMPKIN", price=100, col=0xF7A04A},
+  carrot={name="CARROT", price=45, col=0xF28C28},
   strawberry={name="BERRY", price=80, col=0xF26076},
   peach={name="PEACH", price=70, col=0xF9A8B8},
   fish={name="FISH", price=50, col=0x8ED8F2},
@@ -100,16 +106,35 @@ local ITEMS = {
   stew={name="STEW", price=220, col=0xC98A5A},
   dubious={name="DUBIOUS", price=20, col=0x9AB86A},
   banana={name="BANANA", price=60, col=0xF7D93A},
+  -- v0.18 appended AFTER banana: every old index stays valid.
+  -- Code-drawn pixel icons (sprite cap 24 is full, no new files).
+  apple={name="APPLE", price=50, col=0xE84A4A},
+  orange={name="ORANGE", price=50, col=0xF28C28},
+  lemon={name="LEMON", price=45, col=0xF7D93A},
+  melon={name="MELON", price=90, col=0x4E9A52},
+  grape={name="GRAPE", price=70, col=0x8A5AC8},
+  tomato={name="TOMATO", price=45, col=0xE84A3A},
+  corn={name="CORN", price=55, col=0xF7C93A},
+  eggplant={name="EGGPLANT", price=60, col=0x6A3A9A},
+  milk={name="MILK", price=40, col=0xFFF6E3},
+  juice={name="JUICE", price=35, col=0xF7A04A},
+  soda={name="SODA", price=30, col=0x2EB8A8},
 }
--- banana appended LAST: old save item indices stay valid
 local ITEM_ORDER = {"pumpkin","carrot","strawberry","peach","fish",
-  "pie","jam","soup","stew","dubious","banana"}
-local CROPS = {"pumpkin","carrot","strawberry"}
+  "pie","jam","soup","stew","dubious","banana",
+  "apple","orange","lemon","melon","grape","tomato","corn",
+  "eggplant","milk","juice","soda"}
+local CROPS = {"pumpkin","carrot","strawberry","banana"}
 -- crop identity: carrot fast/cheap, berry medium + bunny magnet,
 -- pumpkin slow/rich. stage_s = seconds per stage when watered.
+-- v0.19.3 balance (Expert): net coins/min within ~10% across
+-- crops (was pumpkin 24.5 vs carrot 15 / banana 14): pumpkin
+-- 100-30 over 220s=19.1, carrot 45-15/100s=18.0, berry
+-- 80-35/150s=18.0, banana 60-15/150s=18.0. Identity stays
+-- speed/ticket/bunny, not a strictly-best crop.
 local CROP_INFO = {
   pumpkin={seed=30, stage_s=110}, carrot={seed=15, stage_s=50},
-  strawberry={seed=25, stage_s=75},
+  strawberry={seed=35, stage_s=75}, banana={seed=15, stage_s=75},
 }
 local RECIPES = {
   {a="pumpkin", b="peach", out="pie"},
@@ -117,6 +142,10 @@ local RECIPES = {
   {a="strawberry", b="peach", out="jam"},
   {a="fish", b="carrot", out="stew"},
   {a="pumpkin", b="carrot", out="soup"},
+  {a="tomato", b="corn", out="soup"},
+  {a="eggplant", b="tomato", out="stew"},
+  {a="grape", b="apple", out="jam"},
+  {a="banana", b="milk", out="juice"},
 }
 local GRADE_MUL = {0.5, 1, 2}          -- C, B, A
 local GRADE_COL = {0xB8B8B8, 0x4A90D9, 0xFFD93A}
@@ -126,8 +155,10 @@ local PERS_ICON = {"*", "H", "$", "!"}
 
 -- world layout (x positions)
 local X_HOUSE, X_FARM, X_TREE = 90, 215, 845
+local X_BTREE = 760  -- banana tree between wide house and peach tree
 local X_STALL, X_SEED, X_DECOR, X_SNACK = 975, 1105, 1235, 1295
 local X_VHOUSE, X_AFRAME, X_LAKE = 1355, 1465, 1595
+local X_LOT = 1955  -- first wasteland lot, past the lake shore
 
 G = {
   screen="title", auto=false, t=0, cam=0, px=140, face=1,
@@ -135,9 +166,10 @@ G = {
   anim={name="", t=0, dur=0}, fish_cast_t=0,
   tool_fx={kind="", t=0, plot=0}, rating=0, sales=0,
   toast="", toast_t=0, hour=10, market_open=true,
-  inv={}, seeds={pumpkin=4, carrot=4, strawberry=4},
+  inv={}, seeds={pumpkin=4, carrot=4, strawberry=4, banana=1},
   plots={}, stall={{},{}}, recipes={},  -- max 2 goods/stall (Lin): NPC stays visible
   cust=nil, cust_t=8, bunny=nil, bunny_t=90, tree_t=0,
+  btree_planted=false, btree_t=0,
   hag=nil, chg=nil, cook=nil, ai={target=nil, wait=0, job=nil},
   prev_btn=0, bubble=nil, stars_fx=0, fish_t=0, fx={}, press=nil, list_page=0,
   say="", say_t=0, sched_key=nil,
@@ -152,13 +184,22 @@ G = {
   plan=nil, plan_day=-1, plan_decided=false, plan_active=false, plan_card_t=0,
   plan_pending=false, plan_requested_day=-1, plan_stats=nil,
   report=nil, board_new=false, prev_hour=10,
-  mood=50, mood_work_t=0, spend_day=-1, spend_today=0,
-  spend_log={}, treat={kind="", t=0}, treat_next=20,
+  mood=50, mood_work_t=0, spend_day=-1, spend_today=0, treat_next=5,
+  spend_log={}, treat={kind="", t=0},
   gift_frame=0, gift_who="", gift_n=0, gift_day=-1,
   gift_pending=nil, fish_phase="", fish_species={}, last_fish="", last_fish_t=0,
   grade_fx_t=0, downgraded=0, grade_toast_pending=false,
-  first_coin=false,
+  first_coin=false, first_stall=false,
   request=nil, stall_hint_t=0, friend={},
+  -- v0.18 first lot: state 0 wasteland 1 reclaimed 2 scaffold 3 done
+  lot={state=0, house="", resident="", decor_mask=0, decor_n=0,
+       scaffold_day=-1, finish_day=-1, last_decor_day=-1,
+       proposal_day=-1, save_goal=0},
+  build=nil, chat_n={}, dialogue_pack=nil, last_dialogue=nil,
+  last_friend_gift="", lot_note="", lot_toast="",
+  trend_item="", weather_name="sunny", weather_code=0,
+  morning_toast=false, day_seen=-1, cook_page=0,
+  seed_qty=1, list_price=0, orders_page=0, room_mode="floor",
 }
 for _, id in ipairs(ITEM_ORDER) do
   G.inv[id] = {0, 0, 0}; G.batches[id] = {}
@@ -205,11 +246,11 @@ gifts={{frame=9, price=35, name="PLANT"},
                {frame=11, price=45, name="LAMP"},
                {frame=5, price=55, name="PICTURE"}}}
 MOOD.fish_species = {
-  {name="CRUCIAN CARP", rarity="COMMON", w=45, price=70, size="18CM", col=0xC8A878},
-  {name="BLACK BASS", rarity="COMMON", w=30, price=110, size="32CM", col=0x5A7A4A},
-  {name="CATFISH", rarity="UNCOMMON", w=15, price=170, size="55CM", col=0x5E6E7E},
-  {name="GOLDFISH", rarity="RARE", w=7, price=320, size="12CM", col=0xF28C28},
-  {name="KOI", rarity="RARE", w=3, price=520, size="48CM", col=0xF2E3BC},
+  {name="CRUCIAN CARP", icon="carp", rarity="COMMON", w=45, price=70, size="18CM", col=0xC8A878},
+  {name="BLACK BASS", icon="bass", rarity="COMMON", w=30, price=110, size="32CM", col=0x5A7A4A},
+  {name="CATFISH", icon="catfish", rarity="UNCOMMON", w=15, price=170, size="55CM", col=0x5E6E7E},
+  {name="GOLDFISH", icon="goldfish", rarity="RARE", w=7, price=320, size="12CM", col=0xF28C28},
+  {name="KOI", icon="koi", rarity="RARE", w=3, price=520, size="48CM", col=0xF2E3BC},
 }
 function MOOD.roll_fish()
   local r, acc = host.rand(100), 0
@@ -234,6 +275,7 @@ function MOOD.catch_fish(forced)
   return f
 end
 G.qa_catch_fish = MOOD.catch_fish  -- sim/QA species value
+G.qa_mood = MOOD  -- sim/QA assertions (lot/memory/trend)
 function MOOD.ensure_spend_day()
   local d = math.floor((G.now_s or 0) / 86400)
   if G.spend_day ~= d then
@@ -241,13 +283,15 @@ function MOOD.ensure_spend_day()
   end
 end
 function MOOD.spend_cap()
+  -- Expert: gift must be reachable day 1 (cheapest gift 35);
+  -- cap floor 35, ceiling 60, plan may raise within ceiling
   if G.plan_active and G.plan and G.plan.spend_cap then
-    return clamp(math.floor(G.plan.spend_cap), 0, 60)
+    return clamp(math.max(35, math.floor(G.plan.spend_cap)), 0, 60)
   end
-  return math.min(math.floor(G.coins * 0.10), 60)
+  return clamp(math.max(35, math.floor(G.coins * 0.10)), 0, 60)
 end
 function MOOD.savings_reserve()
-  local reserve = 0
+  local reserve = G.lot.save_goal or 0  -- SAVE INSTEAD goal
   if G.plan_active and G.plan then
     for _, g in ipairs(G.plan.goals or {}) do
       local n = string.match(g, "SAVE (%d+)")
@@ -331,32 +375,45 @@ function MOOD.player_id()
   return "player"
 end
 function MOOD.is_twin(id)
-  return id ~= nil and MOOD.player_id() == string.lower(id)
+  -- "player" is the hero slot, never its own twin (seller mark bug)
+  return id ~= nil and string.lower(id) ~= "player"
+    and MOOD.player_id() == string.lower(id)
 end
 function MOOD.npc_name(id)
   local name = string.upper(id or "")
   if MOOD.is_twin(id) then return name .. " II" end
   return name
 end
+local daily_pick, day_number  -- fwd (defined with orders)
 function MOOD.friend_entry(id)
   id = string.lower(id or "")
   if not G.friend[id] then
-    G.friend[id] = {buys=0, gifts=0, orders=0}
+    G.friend[id] = {buys=0, gifts=0, orders=0, room=0,
+                    last_gift="", gift_day=-1}
   end
-  return G.friend[id]
+  local f = G.friend[id]
+  f.room = f.room or 0; f.last_gift = f.last_gift or ""
+  f.gift_day = f.gift_day or -1
+  return f
 end
 function MOOD.friend_tier(id)
   local f = MOOD.friend_entry(id)
   local n = f.buys + f.orders + f.gifts * 2
+    + (f.room >= 3 and 1 or 0)
   if n >= 6 then return "friend" end
   if n >= 2 then return "regular" end
   return "stranger"
 end
 function MOOD.save_friend()
+  -- mf_friend v2: id:buys,gifts,orders,room,last_gift,gift_day
+  -- (old 3-field entries still load; "-" = no gift yet)
   local parts = {}
   for id, f in pairs(G.friend) do
+    MOOD.friend_entry(id)
     parts[#parts + 1] = id .. ":" .. f.buys .. ","
-      .. f.gifts .. "," .. f.orders
+      .. f.gifts .. "," .. f.orders .. "," .. f.room .. ","
+      .. (f.last_gift ~= "" and f.last_gift or "-")
+      .. "," .. f.gift_day
   end
   table.sort(parts)
   host.kv_set("mf_friend", table.concat(parts, ";"))
@@ -364,16 +421,144 @@ end
 function MOOD.load_friend()
   G.friend = {}
   local raw = host.kv_get("mf_friend") or ""
-  for id, b, g, o in string.gmatch(raw,
-      "([%a_]+):(%d+),(%d+),(%d+)") do
-    G.friend[id] = {buys=tonumber(b), gifts=tonumber(g),
-                    orders=tonumber(o)}
+  for entry in string.gmatch(raw, "[^;]+") do
+    local id, rest = string.match(entry, "^([%a_]+):(.*)$")
+    if id then
+      local f = {}
+      for v in string.gmatch(rest, "[^,]+") do f[#f + 1] = v end
+      G.friend[id] = {buys=tonumber(f[1]) or 0,
+        gifts=tonumber(f[2]) or 0, orders=tonumber(f[3]) or 0,
+        room=tonumber(f[4]) or 0,
+        last_gift=(f[5] and f[5] ~= "-") and f[5] or "",
+        gift_day=tonumber(f[6]) or -1}
+    end
   end
 end
-function MOOD.friend_add(id, kind)
+function MOOD.friend_add(id, kind, extra)
   local f = MOOD.friend_entry(id)
   f[kind] = (f[kind] or 0) + 1
+  if kind == "gifts" and extra then f.last_gift = extra end
   MOOD.save_friend()
+end
+function MOOD.record_room(id, stars)
+  local f = MOOD.friend_entry(id)
+  if stars > f.room then f.room = stars; MOOD.save_friend() end
+  return f.room
+end
+-- Villager memory dialogue (v0.18): tier lines carry memory
+-- codes; recipe hints are regular+ only; friends occasionally
+-- gift back. Daily pack = fallback table, overridden by
+-- MUSE_CONFIG.dialogue.pack or a plan dialogue_pack.
+local DIALOGUE_FALLBACK = {
+  ana={stranger={"ANA: HI! NEW FACE AROUND HERE?"},
+       regular={"ANA: BOUGHT {buys} FROM YOU SO FAR!",
+                "ANA: {buys} BUYS - REGULAR NOW!"},
+       friend={"ANA: MY FRIEND! LOVED THE {gift}.",
+               "ANA: {buys} BUYS AND COUNTING, FRIEND!"},
+       hint="ANA: TRY PUMPKIN + PEACH = PIE!"},
+  girl={stranger={"GIRL: OH! HELLO THERE."},
+        regular={"GIRL: YOUR STALL LOOKS GREAT!",
+                 "GIRL: {orders} ORDERS DONE, THANKS!"},
+        friend={"GIRL: BEST FRIEND PRICES FOR ME?",
+                "GIRL: THE {gift} STILL MAKES ME SMILE."},
+        hint="GIRL: BERRY + PEACH MAKES JAM!"},
+  mapupu={stranger={"MAPUPU: ...HI. SNACKS?"},
+          regular={"MAPUPU: BOUGHT {buys} THINGS. YUM.",
+                   "MAPUPU: ROOM {room} STARS, COZY."},
+          friend={"MAPUPU: FRIEND! {gift} WAS BEST.",
+                  "MAPUPU: YOU, ME, SNACKS FOREVER."},
+          hint="MAPUPU: FISH + CARROT = STEW!"},
+}
+function MOOD.sanitize_dialogue_pack(p)
+  if type(p) ~= "table" then return nil end
+  local out = {}
+  for _, who in ipairs({"ana", "girl", "mapupu"}) do
+    local src = p[who]
+    if type(src) == "table" then
+      local e = {}
+      for _, tier in ipairs({"stranger", "regular", "friend"}) do
+        if type(src[tier]) == "table" then
+          local lines = {}
+          for _, l in ipairs(src[tier]) do
+            if type(l) == "string" and l ~= "" then
+              lines[#lines + 1] = string.sub(l, 1, 40)
+            end
+            if #lines >= 3 then break end
+          end
+          if #lines > 0 then e[tier] = lines end
+        end
+      end
+      if type(src.hint) == "string" and src.hint ~= "" then
+        e.hint = string.sub(src.hint, 1, 40)
+      end
+      if next(e) then out[who] = e end
+    end
+  end
+  return next(out) and out or nil
+end
+function MOOD.dialogue_for(who)
+  who = string.lower(who or "ana")
+  local base = DIALOGUE_FALLBACK[who] or DIALOGUE_FALLBACK.ana
+  local over = (G.dialogue_pack and G.dialogue_pack[who])
+    or (muse_on() and MUSE_CONFIG.dialogue
+        and MUSE_CONFIG.dialogue.pack
+        and MUSE_CONFIG.dialogue.pack[who]) or nil
+  if not over then return base end
+  return {stranger=over.stranger or base.stranger,
+          regular=over.regular or base.regular,
+          friend=over.friend or base.friend,
+          hint=over.hint or base.hint}
+end
+function MOOD.villager_line(who)
+  who = string.lower(who or "ana")
+  local f = MOOD.friend_entry(who)
+  local tier = MOOD.friend_tier(who)
+  G.chat_n[who] = (G.chat_n[who] or 0) + 1
+  local n = G.chat_n[who]
+  local pack = MOOD.dialogue_for(who)
+  local line, is_hint = nil, false
+  if G.lot.state == 3 and G.lot.resident == who
+      and G.lot.decor_n > 0 and n % 4 == 3 then
+    line = MOOD.npc_name(who) .. ": I ADDED "
+      .. MOOD.LOT_DECOR[G.lot.decor_n].name .. "!"
+  elseif tier ~= "stranger" and n % 3 == 2 and pack.hint then
+    line, is_hint = pack.hint, true  -- hints gated regular+
+  else
+    local lines = pack[tier] or pack.stranger
+    line = lines[(n - 1) % #lines + 1]
+  end
+  line = string.gsub(line, "{buys}", tostring(f.buys))
+  line = string.gsub(line, "{gifts}", tostring(f.gifts))
+  line = string.gsub(line, "{orders}", tostring(f.orders))
+  line = string.gsub(line, "{room}", tostring(f.room))
+  line = string.gsub(line, "{tier}", string.upper(tier))
+  line = string.gsub(line, "{gift}",
+    f.last_gift ~= "" and f.last_gift or "GIFT")
+  G.last_dialogue = {who=who, tier=tier, buys=f.buys,
+    gifts=f.gifts, orders=f.orders, room=f.room,
+    last_gift=f.last_gift, hint=is_hint and 1 or 0, line=line}
+  return line
+end
+function MOOD.friend_gift_due(who, day)
+  -- occasional: deterministic ~1 day in 3, friends only
+  if MOOD.friend_tier(who) ~= "friend" then return false end
+  local h = 0
+  for i = 1, #who do h = h + string.byte(who, i) * i end
+  return daily_pick(day, 300 + h, 3) == 1
+end
+function MOOD.maybe_friend_gift(who)
+  who = string.lower(who or "ana")
+  local f = MOOD.friend_entry(who)
+  local day = day_number()
+  G.last_friend_gift = ""
+  if f.gift_day == day then return nil end
+  if not MOOD.friend_gift_due(who, day) then return nil end
+  local items = {"apple", "peach", "juice", "grape"}
+  local item = items[daily_pick(day, 340, #items)]
+  f.gift_day = day; MOOD.save_friend()
+  add_inv(item, 2, 1)
+  G.last_friend_gift = item
+  return item
 end
 function MOOD.paper(x, y, w, h, pin)
   -- aged paper, pixel-budget safe: ONE inner fill + thin border
@@ -402,11 +587,27 @@ end
 local function perk_tip() return G.rating >= 4 and 0.10 or 0 end
 local function perk_order_mul() return G.rating >= 4.5 and 1.25 or 1 end
 local function perk_decor_mul() return G.rating >= 4.5 and 0.80 or 1 end
+function MOOD.perk_next()
+  if G.rating < 3 then return 3, "CUSTOMERS+" end
+  if G.rating < 4 then return 4, "TIP+10% FAST" end
+  if G.rating < 4.5 then return 4.5, "ORDER+ DECOR-" end
+  return 5, "MAX PERK"
+end
+function MOOD.perk_progress()
+  local nxt, name = MOOD.perk_next()
+  local prev = nxt == 3 and 0 or nxt == 4 and 3 or nxt == 4.5 and 4 or 4.5
+  local frac = clamp((G.rating - prev) / math.max(0.1, nxt - prev), 0, 1)
+  return nxt, name, frac
+end
+function MOOD.rating_label()
+  if (G.sales or 0) <= 0 then return "NEW" end
+  return string.format("%.1f", G.rating)
+end
 local function perk_label()
-  if G.rating >= 4.5 then return "PERK ORDER+ DECOR-"
-  elseif G.rating >= 4 then return "PERK TIP+10% FAST"
-  elseif G.rating >= 3 then return "PERK CUSTOMERS+"
-  else return "NEXT PERK AT 3.0" end
+  local nxt, name = MOOD.perk_next()
+  if G.rating >= 4.5 then return "PERK ORDER+ DECOR- MAX"
+  else return string.format("PERK RATING %s NEXT %.1f %s",
+    MOOD.rating_label(), nxt, name) end
 end
 -- furniture catalog: decor sprite frames 5-12 (merged, cap-safe)
 local FURN = {
@@ -445,8 +646,8 @@ local function fill_bucket()
   G.bucket = can_cap(); toast(CAN[G.can_tier].name .. " FULL"); save()
 end
 local function fish_grade() return roll_grade(ROD[G.rod_tier].care) end
-local function day_number() return math.floor((G.now_s or 0) / 86400) end
-local function daily_pick(day, salt, n)
+day_number = function() return math.floor((G.now_s or 0) / 86400) end
+daily_pick = function(day, salt, n)
   -- deterministic per-day pick (no reroll on reopen)
   local x = (day * 1103515245 + salt * 12345 + 6789) % 2147483648
   x = (x * 1103515245 + 12345) % 2147483648
@@ -465,17 +666,191 @@ local function decor_rotation()
   end
   return {a, b}
 end
+-- Daily trend + weather (v0.18): deterministic per day, no
+-- reroll on reopen. Trend item: customers prefer it (slot
+-- attraction x1.8) and haggle willingness +12. Rain auto-
+-- waters every planted plot; cloudy is visual + hint only.
+local TREND_POOL = {"pumpkin","carrot","strawberry","peach","fish",
+  "banana","apple","orange","lemon","melon","grape","tomato",
+  "corn","eggplant","juice","soda","milk","pie","jam","soup","stew"}
+function MOOD.day_info(day)
+  local trend = TREND_POOL[daily_pick(day, 107, #TREND_POOL)]
+  local w = daily_pick(day, 214, 10)
+  local weather = w <= 5 and "sunny" or w <= 8 and "cloudy" or "rain"
+  return trend, weather, weather == "rain" and 2
+    or weather == "cloudy" and 1 or 0
+end
+function MOOD.refresh_day()
+  local trend, weather, code = MOOD.day_info(day_number())
+  G.trend_item, G.weather_name, G.weather_code = trend, weather, code
+  return trend, weather
+end
+function MOOD.planning_hint()
+  local t = ITEMS[G.trend_item] and ITEMS[G.trend_item].name or "?"
+  if G.weather_name == "rain" then
+    return "RAIN WATERS PLOTS - LIST " .. t
+  elseif G.weather_name == "cloudy" then
+    return "CLOUDY - FISH? LIST " .. t
+  end
+  return "WATER EARLY - LIST " .. t
+end
+function MOOD.morning_line()
+  return "TREND " .. ITEMS[G.trend_item].name .. " - "
+    .. string.upper(G.weather_name) .. " TODAY"
+end
+-- First lot (v0.18): reclaim 400 -> build house 800 -> scaffold
+-- -> finished next open/day. Resident self-decorates exterior
+-- slots, one piece every 2-3 days on open, cap 5, announced.
+MOOD.LOT_HOUSES = {
+  {id="round", name="ROUND", sprite="house_round"},
+  {id="wide", name="WIDE", sprite="house_wide"},
+  {id="aframe", name="AFRAME", sprite="house_aframe"},
+  {id="mushroom", name="MUSHROOM", sprite="house_mushroom"},
+}
+MOOD.LOT_RESIDENTS = {"ana", "girl", "mapupu"}
+MOOD.LOT_DECOR = {
+  {id="flower", name="FLOWER BOX"}, {id="lamp", name="LAMP"},
+  {id="fence", name="FENCE"}, {id="banner", name="BANNER"},
+  {id="gnome", name="GNOME"},
+}
+MOOD.RECLAIM_COST, MOOD.BUILD_COST = 400, 800
+function MOOD.lot_house(id)
+  for _, h in ipairs(MOOD.LOT_HOUSES) do
+    if h.id == id then return h end
+  end
+  return nil
+end
+function MOOD.save_lot()
+  local l = G.lot
+  host.kv_set("mf_lot", table.concat({l.state,
+    l.house ~= "" and l.house or "-", 
+    l.resident ~= "" and l.resident or "-",
+    l.decor_mask, l.decor_n, l.scaffold_day, l.finish_day,
+    l.last_decor_day, l.proposal_day, l.save_goal}, ","))
+end
+function MOOD.load_lot()
+  local raw = host.kv_get("mf_lot") or ""
+  local f = {}
+  for v in string.gmatch(raw, "[^,]+") do f[#f + 1] = v end
+  if #f < 1 then return end
+  local l = G.lot
+  l.state = clamp(tonumber(f[1]) or 0, 0, 3)
+  l.house = (f[2] and f[2] ~= "-") and f[2] or ""
+  l.resident = (f[3] and f[3] ~= "-") and f[3] or ""
+  l.decor_mask = tonumber(f[4]) or 0
+  l.decor_n = clamp(tonumber(f[5]) or 0, 0, 5)
+  l.scaffold_day = tonumber(f[6]) or -1
+  l.finish_day = tonumber(f[7]) or -1
+  l.last_decor_day = tonumber(f[8]) or -1
+  l.proposal_day = tonumber(f[9]) or -1
+  l.save_goal = tonumber(f[10]) or 0
+  if l.state >= 2 and not MOOD.lot_house(l.house) then
+    l.state, l.house, l.resident = 1, "", ""
+  end
+end
+function MOOD.lot_cost()
+  if G.lot.state == 0 then
+    return MOOD.RECLAIM_COST + MOOD.BUILD_COST end
+  if G.lot.state == 1 then return MOOD.BUILD_COST end
+  return 0
+end
+function MOOD.validate_build_proposal(p)
+  -- Muse proposes, game validates: lot, house, resident,
+  -- coins, and catalog cost (Muse never sets prices).
+  if type(p) ~= "table" then return nil end
+  if G.lot.state > 1 then return nil end
+  if not MOOD.lot_house(p.house or "") then return nil end
+  local resident = string.lower(p.resident or "")
+  local ok_res = false
+  for _, r in ipairs(MOOD.LOT_RESIDENTS) do
+    if r == resident then ok_res = true end
+  end
+  if not ok_res then return nil end
+  local cost = MOOD.lot_cost()
+  if p.cost ~= nil and tonumber(p.cost) ~= cost then return nil end
+  if G.coins < cost then return nil end
+  return {lot=1, house=p.house, resident=resident, cost=cost,
+          reclaim=G.lot.state == 0 and 1 or 0}
+end
+function MOOD.make_build_proposal()
+  if G.lot.state > 1 then return nil end
+  if G.lot.proposal_day == day_number() then return nil end
+  return MOOD.validate_build_proposal(
+    {house="round", resident="ana", cost=MOOD.lot_cost()})
+end
+function MOOD.execute_build(house, resident)
+  local p = MOOD.validate_build_proposal(
+    {house=house, resident=resident})
+  if not p then return false end
+  G.coins = G.coins - p.cost
+  G.lot.state, G.lot.house, G.lot.resident = 2, p.house, p.resident
+  G.lot.scaffold_day = day_number()
+  G.lot.save_goal = 0
+  G.lot_note = MOOD.npc_name(p.resident) .. "'S HOUSE BUILDING"
+  toast("SCAFFOLD UP! DONE TOMORROW")
+  host.tone(880, 120); save(); MOOD.save_lot()
+  G.snapshot_dirty = true
+  return true
+end
+function MOOD.reclaim_lot()
+  if G.lot.state ~= 0 then return false end
+  if G.coins < MOOD.RECLAIM_COST then
+    toast("NEED " .. MOOD.RECLAIM_COST .. " TO RECLAIM")
+    host.tone(300, 90); return false
+  end
+  G.coins = G.coins - MOOD.RECLAIM_COST
+  G.lot.state = 1
+  G.lot_note = "LOT RECLAIMED - BUILD A HOUSE!"
+  toast("LOT RECLAIMED! TAP BUILD")
+  host.tone(880, 110); save(); MOOD.save_lot()
+  G.snapshot_dirty = true
+  return true
+end
+function MOOD.lot_on_open()
+  -- finished next open/day; self-decor one piece per open
+  -- when 2-3 days have passed, cap 5, announced board+toast.
+  local day, l = day_number(), G.lot
+  if l.state == 2 and day > l.scaffold_day then
+    l.state, l.finish_day, l.last_decor_day = 3, day, day
+    G.lot_note = MOOD.npc_name(l.resident) .. " MOVED IN!"
+    G.lot_toast = G.lot_note
+    MOOD.save_lot(); G.snapshot_dirty = true
+    return "finished"
+  end
+  if l.state == 3 and l.decor_n < 5 then
+    local gap = 2 + (l.decor_n % 2)  -- 2,3,2,3,2 days
+    if day - l.last_decor_day >= gap then
+      l.decor_n = l.decor_n + 1
+      l.decor_mask = l.decor_mask + 2 ^ (l.decor_n - 1)
+      l.last_decor_day = day
+      G.lot_note = MOOD.npc_name(l.resident) .. " ADDED "
+        .. MOOD.LOT_DECOR[l.decor_n].name .. "!"
+      G.lot_toast = G.lot_note
+      MOOD.save_lot(); G.snapshot_dirty = true
+      return "decor"
+    end
+  end
+  return nil
+end
 local ORDER_POOL = {"pumpkin","carrot","strawberry","peach","fish",
-                    "pie","soup","jam","stew"}
+                    "pie","soup","jam","stew","banana",
+                    "apple","orange","lemon","melon","grape",
+                    "tomato","corn","eggplant","milk","juice","soda"}
 local ORDER_WHO = {"ANA", "GIRL", "MAPUPU"}
 local function gen_orders(day)
   G.orders = {}; G.order_day = day
+  local trend = MOOD.day_info(day)
   for i = 1, 3 do
-    local id = ORDER_POOL[daily_pick(day, i * 31, #ORDER_POOL)]
+    local id = i == 1 and trend
+      or ORDER_POOL[daily_pick(day, i * 31, #ORDER_POOL)]
     local grade = daily_pick(day, i * 47, 3)
     local qty = daily_pick(day, i * 59, 2)
     local prem = 1.5 + (daily_pick(day, i * 71, 3) - 1) * 0.25
-    G.orders[i] = {who=ORDER_WHO[daily_pick(day, i * 83, 3)],
+    local who = ORDER_WHO[daily_pick(day, i * 83, 3)]
+    if MOOD.friend_tier(who) == "friend" then
+      prem = prem + 0.5  -- friends place better orders
+    end
+    G.orders[i] = {who=who,
       id=id, grade=grade, qty=qty, done=false,
       reward=math.floor(price_of(id, grade) * qty * prem
         * perk_order_mul() + 0.5)}
@@ -640,7 +1015,7 @@ end
 
 -- ---------- save / load (kv) ----------
 save = function()
-  local p = {G.coins, G.bucket, math.floor(G.rating * 10), G.sales}
+  local p = {G.coins, G.bucket, math.floor(G.rating * 10 + 0.5), G.sales}
   for _, id in ipairs(ITEM_ORDER) do
     for g = 1, 3 do p[#p+1] = G.inv[id][g] end
   end
@@ -710,7 +1085,10 @@ save = function()
   for i = 1, 4 do rm[#rm + 1] = G.room.floor_col[i] end
   host.kv_set("mf3", table.concat(od, ",") .. ";" ..
     table.concat(own, ",") .. ";" .. table.concat(rm, ",") .. ";" ..
-    G.can_tier .. "," .. G.rod_tier)
+    G.can_tier .. "," .. G.rod_tier .. ";" ..
+    (G.btree_planted and 1 or 0) .. "," ..
+    math.floor(math.max(0, G.btree_t)))
+  MOOD.save_lot()  -- compact mf_lot segment (v0.18)
 end
 local function load_save()
   local s = host.kv_get("mf1")
@@ -718,7 +1096,7 @@ local function load_save()
     -- Expert first-coin fix: brand-new game only. One ripe
     -- pumpkin waiting + guaranteed first customer after listing,
     -- so first coin lands <90s. Existing saves never get this.
-    G.first_coin = true
+    G.first_coin = true; G.first_stall = true
     host.kv_set("mf_first", "1")
     G.plots[1] = {crop="pumpkin", stage=2, timer=0,
                   watered=true, care=2}
@@ -728,6 +1106,7 @@ local function load_save()
   -- existing save: unchanged, unless it is our own new game
   -- that quit before the first sale (mf_first marker present)
   G.first_coin = host.kv_get("mf_first") == "1"
+  G.first_stall = G.first_coin or host.kv_get("mf_first") == "2"
   for _, id in ipairs(ITEM_ORDER) do G.batches[id] = {} end
   local segs = {}
   for seg in (s .. ";"):gmatch("([^;]*);") do segs[#segs+1] = seg end
@@ -738,15 +1117,22 @@ local function load_save()
   G.coins, G.bucket = nums[1], nums[2]
   G.rating, G.sales = nums[3] / 10, nums[4]
   local k = 4
-  local old_items = #nums < 64  -- pre-banana save: 10 items
-  for _, id in ipairs(ITEM_ORDER) do
-    if id == "banana" and old_items then
+  -- mf1 length tells the era: 61=10 items/3 seeds (pre-banana),
+  -- 64=11/3, 65=11/4 (v0.17), 98=22/4 (v0.18 appended items).
+  -- Appended items default 0; every old index keeps its meaning.
+  local item_n = #nums >= 98 and 22 or #nums >= 64 and 11 or 10
+  for i, id in ipairs(ITEM_ORDER) do
+    if i > item_n then
       G.inv[id] = {0, 0, 0}
     else
       for g = 1, 3 do k = k + 1; G.inv[id][g] = nums[k] or 0 end
     end
   end
-  for _, id in ipairs(CROPS) do k = k + 1; G.seeds[id] = nums[k] or 0 end
+  local seed_n = (#nums >= 65) and 4 or 3
+  for i, id in ipairs(CROPS) do
+    if i <= seed_n then k = k + 1; G.seeds[id] = nums[k] or 0
+    else G.seeds[id] = 0 end
+  end
   for i = 1, 12 do
     k = k + 1; local ci = nums[k] or 0
     k = k + 1
@@ -862,10 +1248,13 @@ local function load_save()
     local tl = nums(msegs[4])  -- v6 tools; absent in old saves
     if tl[1] then G.can_tier = clamp(math.floor(tl[1]), 0, 3) end
     if tl[2] then G.rod_tier = clamp(math.floor(tl[2]), 0, 2) end
+    local bt = nums(msegs[5])  -- v0.17 banana tree; absent old
+    if bt[1] then G.btree_planted = bt[1] == 1 end
+    if bt[2] then G.btree_t = math.max(0, bt[2]) end
   end
   G.bucket = clamp(G.bucket, 0, can_cap())
-  if muse_on() and MUSE_CONFIG.interior
-      and MUSE_CONFIG.interior.apply then apply_muse_interior() end
+  -- saved room wins: Muse interior config applies on new game
+  -- only, never overwrites player furniture placement on reload
   ensure_orders()
   sync_batches()
   return true
@@ -890,6 +1279,12 @@ end
 local function text_c(cx, y, s, col, scale)
   host.text(math.floor(cx - #s * 3 * scale), y, s, col, scale)
 end
+-- small decision text: bitmap font has no bold, double-strike
+-- at +1px for ink weight at native size (Expert readability)
+local function text_bold_c(cx, y, s, col, scale)
+  text_c(cx, y, s, col, scale); text_c(cx + 1, y, s, col, scale)
+  G.small_text_bold = true
+end
 local function pill(x, y, w, s, col, bg)
   x = clamp(x, 4, W - w - 4)  -- bubble/sign safe zone: no edge clip
   -- validation HUD pill: cream, 2px ink outline, h18, no gloss
@@ -897,15 +1292,21 @@ local function pill(x, y, w, s, col, bg)
   rrect(x, y, w, 18, 9, bg or C.cream)
   text_c(x + w / 2, y + 5, s, col or C.ink, 1)
 end
-local ITEM_FRAME = {}
-for i, id in ipairs(ITEM_ORDER) do ITEM_FRAME[id] = i end
+-- items.mspr frames are NOT ITEM_ORDER (player eval 0.19):
+-- pumpkin/carrot/strawberry/fish/pie/jam/soup/stew/seed/coinbag.
+-- Peach/dubious have no frame: code-drawn ICON_MAPS below.
+local ITEM_FRAME = {pumpkin=1, carrot=2, strawberry=3, fish=4,
+  pie=5, jam=6, soup=7, stew=8}
+G.qa_item_frame = ITEM_FRAME  -- sim/QA icon-frame assertion
 local function spr(name, x, y, frame, flip)
   return host.sprite(name, math.floor(x), math.floor(y), frame or 1, flip or false)
 end
 -- juice: coin fly / sparkles / hearts (screen-space particles)
 local function spawn_fx(kind, x, y, tx, ty, frame)
   G.fx[#G.fx + 1] = {kind=kind, x=x, y=y, tx=tx, ty=ty, t=0,
-                     life=kind == "coin" and 0.8 or 0.9, frame=frame or 2}
+                     life=kind == "coin" and 0.8
+                       or kind == "ripple" and 0.45 or 0.9,
+                     frame=frame or 2}
 end
 local function burst(x, y, frame, n)
   for i = 1, n or 5 do
@@ -960,7 +1361,7 @@ function MOOD.buy_gift(gift, who, is_auto, approved)
   G.mood = clamp(G.mood + 8, 0, 100)
   MOOD.record_spend(gift.name .. " FOR " .. who, gift.price)
   G.gift_frame, G.gift_who = gift.frame, who
-  MOOD.friend_add(who, "gifts")
+  MOOD.friend_add(who, "gifts", gift.name)
   G.gift_n = G.gift_n + 1; G.gift_day = day_number()
   G.gift_pending = nil
   G.treat = {kind="gift", t=2.2}
@@ -1020,7 +1421,9 @@ function MOOD.complete_request()
   toast("SOLD " .. ITEMS[r.item].name .. " +" .. r.price)
   host.tone(980, 120); burst(160, 110, 1, 6)
   if G.first_coin then
-    G.first_coin = false; host.kv_set("mf_first", "0")
+    -- banana direct sale does NOT clear first-stall accelerator
+    G.first_coin = false; G.first_stall = true
+    host.kv_set("mf_first", "2")
     muse_say("SELL MORE AT MP STALL >")
     G.stall_hint_t = 25
   else
@@ -1036,7 +1439,7 @@ function MOOD.tap_request()
   if MOOD.request_has() then MOOD.complete_request(); return end
   r.state = "waiting"; MOOD.save_request()
   G.snapshot_dirty = true
-  toast("FIND " .. ITEMS[r.item].name .. ": FARM/MARKET")
+  toast("FIND " .. ITEMS[r.item].name .. ": TREE/FARM/MARKET")
   muse_say("I'LL WAIT AT HOME TODAY")
 end
 function MOOD.update_request(dt)
@@ -1153,6 +1556,11 @@ function init()
   host.kv_set("mf_board_choice", "")  -- legacy 0.15.0 key: ignored/cleared
   MOOD.load_mood()
   MOOD.load_friend()
+  MOOD.load_lot()
+  MOOD.refresh_day()
+  G.day_seen = day_number()
+  G.morning_toast = true
+  MOOD.lot_on_open()  -- scaffold finish / self-decor on open
   G.prev_hour = G.hour
   load_save()
   MOOD.load_request()
@@ -1181,6 +1589,20 @@ local function draw_fx()
       local x = f.x + (f.tx - f.x) * e
       local y = f.y + (f.ty - f.y) * e - math.sin(k * math.pi) * 34
       spr("coin", x - 11, y - 11, 1 + math.floor(G.t * 10) % 4)
+    elseif f.kind == "ripple" then
+      -- expanding dotted ring: every world tap answers visibly.
+      -- v0.19.4: world-only -- a bubble tap that opens a panel
+      -- left the ring drawn over panel subtitles (BUILD
+      -- RESIDENT / DECOR SHOP) for its 0.45s life.
+      if G.screen == "world" then
+        local r = 4 + k * 18
+        for i = 0, 11 do
+          local a = i * math.pi / 6
+          host.circle(f.x + math.cos(a) * r, f.y + math.sin(a) * r,
+            k < 0.6 and 3 or 2, i % 2 == 0 and C.white or 0xB07A2A)
+        end
+        host.circle(f.x, f.y, 3, C.white)
+      end
     else
       spr("sparkle", f.x - 9, f.y - 9 - k * 16, f.frame)
     end
@@ -1200,21 +1622,321 @@ local function btn(x, y, w, h, col, label, tcol, tscale, disabled)
   text_c(x + w / 2, y + dy + h / 2 - 4 * (tscale or 1), label,
          disabled and C.disabled_t or tcol or C.white, tscale or 1)
 end
-local function item_icon(id, grade, x, y, s)
-  if id == "banana" then  -- pixel banana crescent clusters
-    for i = 0, 6 do
-      local bx = x - 12 + i * 4
-      local by = y - 8 + i * 3 - math.floor(i * i / 3)
-      host.circle(bx, by, 5, 0x8A6A1A)
-      host.circle(bx, by - 1, 4, 0xF7D93A)
+-- v0.18 code-drawn pixel icons: sprite cap 24 is full, so new
+-- fruit/veg/drink + fish species are 16px cluster maps (bold
+-- selective outline, NW highlight, SE shade; reference traits
+-- only, no copied assets). Unit 2 = 32px item, unit 1 = 16px.
+-- Rows are run-length drawn: one rect per colour run.
+local ICON_MAPS = {
+  peach={rows={
+    ".......BB.GGG...",
+    "......BB.GGLGG..",
+    ".....KBBKGGGG...",
+    "...KKPPPPKKKK...",
+    "..KPPLLPPPPDDK..",
+    ".KPLPPPPPPDDDDK.",
+    "KPPPPPPDDDDDDDK.",
+    ".KPPDDDDDDDDDK..",
+    "...KKKKKKKKK....",
+  }, cols={B=0x7A5228, G=0x4E9A52, L=0xFFE3EC, P=0xF9A8B8, D=0xE87A96, K=0x5A3A28}},
+  dubious={rows={
+    ".......KK.......",
+    ".....KKGGKK.....",
+    "....KGGGGGGK....",
+    "...KGGLGGGDDK...",
+    "..KGGKGGKGGDDK..",
+    ".KGGGGGGGGDDDdk.",
+    ".KGGGGKKGDDDdk..",
+    "..KGGGGGDDDdk...",
+    "...KKKKKKKK.....",
+  }, cols={G=0x9AB86A, L=0xD8E8A8, D=0x6A8A4A, d=0x4E6B35, K=0x5A3A28}},
+  apple={rows={
+    ".......BB.GGG...",
+    "......BB.GGLGG..",
+    ".....KBBKGGGG...",
+    "...KKRRRKKKK....",
+    "..KRRRLRRRRRK...",
+    ".KRLLRRRRRRRDK..",
+    ".KRLRRRRRRRDDK..",
+    ".KRRRRRRRRDDDK..",
+    "..KRRRRRRDDDK...",
+    "..KRRRRRDDDK....",
+    "...KRRRDDDK.....",
+    "....KKKKKK......",
+  }, cols={B=0x7A5228, G=0x4E9A52, L=0xFFF3D8, R=0xE84A4A, D=0xB02838, K=0x5A3A28}},
+  orange={rows={
+    ".......GGGG.....",
+    "......GLGGGG....",
+    ".....KKKKKK.....",
+    "...KKOOOOOOKK...",
+    "..KOOLLOOOOODK..",
+    ".KOLLOOdOOOODDK.",
+    ".KOOOdOOOdODDDK.",
+    ".KOOdOOOdOODDDK.",
+    "..KOOOOOOODDDK..",
+    "..KOdOOOODDDK...",
+    "...KKOOODDKK....",
+    ".....KKKKKK.....",
+  }, cols={G=0x4E9A52, L=0xFFE9A8, O=0xF28C28, D=0xD96A14, d=0xD96A14, K=0x5A3A28}},
+  lemon={rows={
+    "......GGGG......",
+    ".....GLGGGG.....",
+    "....KKKKKKKK....",
+    "..KKYYYYYYYYKK..",
+    ".KYLLYYYYYYDDYK.",
+    "KYLLYYYYYYYDDDYK",
+    "KYLYYYYYYYYDDDYK",
+    ".KYYYYYYYYDDDYK.",
+    "..KKYYYYYDDDKK..",
+    "....KKKKKKKK....",
+  }, cols={G=0x4E9A52, L=0xFFFAC8, Y=0xF7D93A, D=0xD9A420, K=0x5A3A28}},
+  melon={rows={
+    ".......GG.......",
+    "......G..G......",
+    ".....KKKKKK.....",
+    "...KKMMMMMMKK...",
+    "..KMdMMLMMMdMK..",
+    ".KMdMMLMMMMdMDK.",
+    ".KMdMMMMMMMdMDK.",
+    ".KMdMMMMMMMdMDK.",
+    "..KMdMMMMMdMDK..",
+    "..KMMdMMMdMDK...",
+    "...KKMMMMDKK....",
+    ".....KKKKKK.....",
+  }, cols={G=0x35704A, L=0xC8F0A8, M=0x5FAE4E, D=0x35704A, d=0x2E6B3E, K=0x5A3A28}},
+  grape={rows={
+    ".......B..GGG...",
+    "......KB.GGLGG..",
+    ".....KKKGGGGG...",
+    "....KKPPKKPPK...",
+    "...KPLPPKPLPPK..",
+    "...KPPPPKPPPPK..",
+    "..KKPPKKPPKKKK..",
+    ".KPLPPKPLPPK....",
+    ".KPPPPKPPPPK....",
+    "..KKPPKKPPK.....",
+    "...KPLPPK.......",
+    "...KPPPPK.......",
+    "....KKKK........",
+  }, cols={B=0x7A5228, G=0x4E9A52, L=0xE8D8FF, P=0x8A5AC8, K=0x5A3A28}},
+  tomato={rows={
+    ".......GG.......",
+    "....G..GG..G....",
+    ".....GGGGGG.....",
+    "...KKRRRRRRKK...",
+    "..KRRLLRRRRRDK..",
+    ".KRLLRRRRRRRDDK.",
+    ".KRLRRRRRRRRDDK.",
+    ".KRRRRRRRRRDDDK.",
+    "..KRRRRRRRDDDK..",
+    "..KRRRRRRDDDK...",
+    "...KKRRRDDKK....",
+    ".....KKKKKK.....",
+  }, cols={G=0x35704A, L=0xFFD8C8, R=0xE84A3A, D=0xB02828, K=0x5A3A28}},
+  corn={rows={
+    ".......KK.......",
+    "......KYYK......",
+    ".....KYdYYK.....",
+    ".....KYYdYK.....",
+    "....KYdYYdYK....",
+    ".GG.KYYdYYK.GG..",
+    ".GGGKYdYYdKGGG..",
+    "..GGKYYdYYKGG...",
+    "..GGKYdYYdKGG...",
+    "...GKYYdYYKG....",
+    "....GGKKKKGG....",
+    ".....GGGGGG.....",
+  }, cols={Y=0xF7C93A, d=0xD9A420, G=0x4E9A52, K=0x5A3A28}},
+  eggplant={rows={
+    "......GGGG......",
+    ".....GLGGGGG....",
+    "....GGGGGGGG....",
+    "....KKPPPPKK....",
+    "...KPLPPPPPDK...",
+    "...KPLPPPPDDK...",
+    "..KPLPPPPPDDDK..",
+    "..KPPPPPPPDDDK..",
+    "..KPPPPPPDDDDK..",
+    "...KPPPPDDDK....",
+    "...KPPDDDDK.....",
+    "....KKKKKK......",
+  }, cols={G=0x4E9A52, L=0xD8B8FF, P=0x6A3A9A, D=0x452068, K=0x5A3A28}},
+  milk={rows={
+    ".....KKKKKK.....",
+    ".....KBBBBK.....",
+    ".....KKKKKK.....",
+    "....KWWWWWWK....",
+    "...KWLWWWWWDK...",
+    "...KWLWWWWWDK...",
+    "...KBBBBBBBDK...",
+    "...KBWWWWBBDK...",
+    "...KBWWWWBBDK...",
+    "...KBBBBBBBDK...",
+    "...KWLWWWWWDK...",
+    "...KWWWWWWDDK...",
+    "...KKKKKKKKKK...",
+  }, cols={B=0x4A90D9, W=0xFFF6E3, L=0xFFFFFF, D=0xD8C8A8, K=0x5A3A28}},
+  juice={rows={
+    "........RR......",
+    ".......RR.......",
+    "......RR........",
+    "...KKKKKKKKK....",
+    "...KOOOOOOOK....",
+    "...KOLOOOOODK...",
+    "...KOOOOOOODK...",
+    "...KWWWWWWWDK...",
+    "...KWWOOOWWDK...",
+    "...KWWOOOWWDK...",
+    "...KWWWWWWWDK...",
+    "...KOOOOOOODK...",
+    "...KKKKKKKKKK...",
+  }, cols={R=0xE84A4A, O=0xF7A04A, L=0xFFE9A8, W=0xFFF6E3, D=0xD96A14, K=0x5A3A28}},
+  soda={rows={
+    "....KKKKKKKK....",
+    "....KSSSSSSK....",
+    "....KKKKKKKK....",
+    "....KTLTTTTK....",
+    "....KTLRRRRK....",
+    "....KTLRWWRK....",
+    "....KTLRRRRK....",
+    "....KTLTTTTK....",
+    "....KTLTWTTK....",
+    "....KTLTTTTK....",
+    "....KTTTTDDK....",
+    "....KKKKKKKK....",
+  }, cols={S=0xC8D8E0, T=0x2EB8A8, L=0xC8FFF3, W=0xFFF6E3, R=0xE84A4A, D=0x1E7A6E, K=0x5A3A28}},
+}
+local FISH_MAPS = {
+  carp={rows={
+    "......KKKK......",
+    "....KKCCCCKK....",
+    "..KKCLCCCCCDK.K.",
+    ".KCLCCdCdCDDKFFK",
+    "KCEWCCdCdCDDDFFK",
+    "KCCCCdCdCDDDDFFK",
+    ".KWWWWWWWWDDKFFK",
+    "..KWWWWWWDDK.K..",
+    "....KKKKKK......",
+  }, cols={C=0xC8A878, L=0xF2E3BC, D=0x9A7A48, d=0x9A7A48, F=0xB08A58, E=0x2E2A26, W=0xF2E3BC, K=0x5A3A28}},
+  bass={rows={
+    ".....KKKKK......",
+    "...KKGGGGGKK....",
+    "..KGLGGGGGGDK.K.",
+    ".KGEWGGGGGGDKFFK",
+    "KGGGGDDDDDDDDFFK",
+    "KGGGGGGGGGGDDFFK",
+    ".KWWWWWWWWWDDKFK",
+    "..KWWWWWWDDK....",
+    "....KKKKKK......",
+  }, cols={G=0x5A7A4A, L=0xA8C898, D=0x33482A, F=0x4A6A3E, W=0xE8E0C0, E=0x2E2A26, K=0x5A3A28}},
+  catfish={rows={
+    "....KKKKKK......",
+    "..KKSSSSSSKK....",
+    ".KSLSSSSSSSDKK..",
+    "KKEWSSSSSSSDDFFK",
+    "WWSSSSSSSSSDDFFK",
+    ".KWWWWWWWWDDKFFK",
+    "..KWWWWWWDDKK...",
+    "....KKKKKK......",
+  }, cols={S=0x5E6E7E, L=0xA8B8C8, D=0x3E4A56, F=0x4A5A68, W=0xD8DEE4, E=0x2E2A26, K=0x5A3A28}},
+  goldfish={rows={
+    "......KKK.......",
+    "....KKOOOKK..KK.",
+    "..KKOLOOOODKKFFK",
+    ".KEWOOOOOODKFFFK",
+    "KOOOOOOOOODDKFFK",
+    ".KWWWWWWWWDDKFFK",
+    "..KWWWWDDDK.KK..",
+    "....KKKKK.......",
+  }, cols={O=0xF28C28, L=0xFFD8A8, D=0xD96A14, F=0xF7A84E, W=0xFFE9C8, E=0x2E2A26, K=0x5A3A28}},
+  koi={rows={
+    "......KKKK......",
+    "....KKWWWWKK....",
+    "..KKWLWRRRWDK.K.",
+    ".KEWWRRRWWDDKFFK",
+    "KWWWWWWWRRDDDFFK",
+    ".KWRRWWWWWDDKFFK",
+    "..KWWWWWWDDK.K..",
+    "....KKKKKK......",
+  }, cols={W=0xFFF6E3, L=0xFFFFFF, R=0xE84A3A, D=0xD8C8A8, F=0xF2E3BC, E=0x2E2A26, K=0x5A3A28}},
+}
+local function draw_pixel_map(map, x, y, s)
+  local u = (s and s >= 7) and 2 or 1
+  local rows = map.rows
+  local ox, oy = x - 8 * u, y - math.floor(#rows / 2) * u
+  for ry = 1, #rows do
+    local row, rx = rows[ry], 1
+    while rx <= #row do
+      local c = map.cols[row:sub(rx, rx)]
+      local run = 1
+      while rx + run <= #row
+          and row:sub(rx + run, rx + run) == row:sub(rx, rx) do
+        run = run + 1
+      end
+      if c then
+        host.rect(ox + (rx - 1) * u, oy + (ry - 1) * u,
+                  run * u, u, c)
+      end
+      rx = rx + run
     end
-    host.rect(x + 10, y - 16, 4, 7, 0x6B8A3A)  -- stem
-    host.circle(x - 12, y - 8, 2, 0x5A3A28)
+  end
+end
+function MOOD.fish_icon_key(sp)
+  if not sp then return nil end
+  for _, f in ipairs(MOOD.fish_species) do
+    if f.name == sp then return f.icon end
+  end
+  return FISH_MAPS[string.lower(sp)] and string.lower(sp) or nil
+end
+local function item_icon(id, grade, x, y, s, sp)
+  if id == "banana" then  -- pixel banana: contour-fitted arc
+    -- 16x16 cluster map; unit 2 = 32x32 item, unit 1 = tree.
+    -- Contour-fit (Lin 2027-01-01): silhouette spans traced from
+    -- the top pixel-banana reference (right column, rounded
+    -- inner concave arc bending into the bottom sweep, outer
+    -- convex arc, low left tip, high stem), then flat layers
+    -- redrawn inside that fitted outline. No copied pixels:
+    -- outline/highlight/ridge/shade are ours, the ARC is fitted.
+    -- Overlay proof: sim/banana_contour_fit_compare.png.
+    local rows = {
+      ".........KK.....",
+      "........KBBK....",
+      "........KLLYYK..",
+      ".........KLLYYK.",
+      "..........KLYDK.",
+      "..........KLYYDK",
+      "..........KLYYDK",
+      "..........KLYYDK",
+      ".........KLYYYDK",
+      ".......KKLYYYYDK",
+      "....KKKKLYYYYYDK",
+      ".BKKLLLLLYYYYYDK",
+      "BKYYYYYYYYYYYDK.",
+      "KYYYYYDDDDDDDK..",
+      ".KKYYDDDDDKKK...",
+      "....KKKKKK......",
+    }
+    local cols = {K=0x3A2618, D=0xD9A420, Y=0xF7D93A,
+                  L=0xFFF096, B=0x7A5228}
+    local u = (s and s >= 7) and 2 or 1
+    local ox, oy = x - 8 * u, y - 8 * u
+    for ry = 1, #rows do
+      local row = rows[ry]
+      for rx = 1, #row do
+        local c = cols[row:sub(rx, rx)]
+        if c then host.rect(ox + (rx - 1) * u, oy + (ry - 1) * u, u, u, c) end
+      end
+    end
+  elseif id == "fish" and MOOD.fish_icon_key(sp) then
+    draw_pixel_map(FISH_MAPS[MOOD.fish_icon_key(sp)], x, y, s)
+  elseif ICON_MAPS[id] then
+    draw_pixel_map(ICON_MAPS[id], x, y, s)
   else
     spr("items", x - 15, y - 15, ITEM_FRAME[id])
   end
   if grade then spr("badges", x + 3, y - 24, grade) end
 end
+G.qa_item_icon = item_icon  -- sim/QA icon contact sheet
 -- detailed cream UI helpers (Lin: interface like the earlier mocks)
 local function cream_card(x, y, w, h, header)
   -- paper family (Expert visual): every panel/minigame card is
@@ -1256,6 +1978,7 @@ local function hearts_row(x, y, n)
   end
 end
 local ACT_ICON = {water=1, plant=2, pick=3, bonk=4, fish=5, chat=6,
+                  reclaim=3, build=3, building=3, cart=1,
                   cook=7, shake=8, fetch=1, list=6, seeds=2, haggle=6,
                   home=6, orders=6, decor=3, tools=1, drink=1, snack=3, gift=3}
 local function thought_bubble(cx, cy, label, act)
@@ -1277,7 +2000,9 @@ local function thought_bubble(cx, cy, label, act)
   local tier = (act == "water" or act == "fetch") and G.can_tier
     or act == "fish" and G.rod_tier or 0
   for i = 1, tier do host.circle(cx - 10 + i * 7, cy + 15, 2, C.blueD) end
-  if icon and label ~= "" then
+  if icon and label ~= "" and #label > 7 then
+    text_c(cx, cy - 4, label, C.ink2, 1)
+  elseif icon and label ~= "" then
     spr("icons", cx - 13, cy - 30, icon)
     text_c(cx, cy + 7, label, C.ink2, 1)
   elseif icon then
@@ -1323,6 +2048,31 @@ local function draw_avatar(who, sx, feet, h, action, flip, mood, prop, t)
   return sx + (flip and -20 or 20), feet - h / 2
 end
 
+-- twin/hero readability (Expert): twin NPC gets teal bow+scarf
+-- + name plate above head; player gets gold marker triangle.
+function MOOD.twin_mark(who, x, feet, h)
+  if not MOOD.is_twin(who) then return end
+  G.twin_shown = MOOD.npc_name(who)
+  G.twin_mark_big = true  -- cap+bow+scarf+plate, native-size read
+  -- teal cap over hair: silhouette change, not just a dot
+  host.circle(x, feet - h + 12, 16, 0x145A52)
+  host.circle(x, feet - h + 10, 15, 0x2EB8A8)
+  capsule(x - 18, feet - h + 16, 36, 7, 0x145A52)  -- cap brim
+  host.circle(x + 14, feet - h + 2, 8, 0x2EB8A8)   -- bow L
+  host.circle(x + 24, feet - h - 2, 7, 0x2EB8A8)   -- bow R
+  host.circle(x + 19, feet - h, 3, C.white)         -- bow knot
+  host.rect(x - 18, feet - h + 26, 36, 9, 0x2EB8A8) -- scarf
+  host.rect(x - 18, feet - h + 29, 36, 3, C.white)  -- scarf stripe
+  host.rect(x + 10, feet - h + 35, 8, 12, 0x2EB8A8) -- scarf tail
+  local label = MOOD.npc_name(who)
+  local scale = (h >= 56 and #label <= 7) and 2 or 1
+  local w = #label * 6 * scale + 20
+  local cx = clamp(x, w / 2 + 4, W - w / 2 - 4)
+  local py = feet - h - (scale == 2 and 38 or 28)
+  rrect(cx - w / 2 - 2, py - 2, w + 4, scale == 2 and 26 or 20, 8, C.cream)
+  rrect(cx - w / 2, py, w, scale == 2 and 22 or 16, 7, 0x145A52)
+  text_bold_c(cx, py + (scale == 2 and 4 or 4), label, C.white, scale)
+end
 -- ---------- world drawing ----------
 local function sx(wx) return wx - G.cam end
 local function visible(wx, m) local x = sx(wx); return x > -m and x < W + m end
@@ -1338,6 +2088,10 @@ local function draw_sky()
     for i = 1, 24 do host.circle((i * 53) % 320, (i * 29) % 90 + 6, 1, C.white) end
   else
     local bands = dusk and {0xF9C98A, 0xFBD9A0, 0xFDE8BC, 0xE8F0D8}
+      or G.weather_name == "rain"
+        and {0x3A4A66, 0x52688A, 0x7288A8, 0x9AB0C4}
+      or G.weather_name == "cloudy"
+        and {0x5A7A9A, 0x7A9AB8, 0xA8C0D4, 0xCCE0EC}
       or {0x2E6EA8, 0x4A9AD8, 0x7AC4EE, 0xAEE0F8}
     host.rect(0, 0, W, 34, bands[1]); host.rect(0, 34, W, 30, bands[2])
     host.rect(0, 64, W, 28, bands[3]); host.rect(0, 92, W, 86, bands[4])
@@ -1392,6 +2146,13 @@ local function draw_sky()
     host.rect(px + 3, 231, 12, 2, 0xA8845C)
   end
   for x = 0, 316, 5 do host.rect(x, 234 + (x * 7) % 4, 2, 6, 0x35704A) end
+  if G.weather_name == "rain" and not night then
+    for i = 1, 42 do  -- animated rain streaks
+      local rx = (i * 47 + G.t * 90) % 340 - 10
+      local ry = (i * 31 + G.t * 260) % 220
+      host.line(rx, ry, rx - 3, ry + 9, 0xBFE0F2)
+    end
+  end
 end
 
 local function house_mushroom(wx)
@@ -1423,7 +2184,10 @@ local function stall_draw(wx, sprite, who, label, slots)
   spr(sprite, x - 52, 82)  -- validation MP stall 104x118, feet 200
   -- seller only inside when stall is open/selling (Lin board
   -- finding): closed stall is empty, no duplicate character
-  if who then draw_avatar(who, x, 166, 44, "idle", false, 1) end
+  if who then
+    draw_avatar(who, x, 166, 44, "idle", false, 1)
+    MOOD.twin_mark(who, x, 166, 44)
+  end
   local panel_col = sprite == "stall_green" and 0x2EB872
     or sprite == "stall_purple" and 0x8A7AE8 or 0x3A7EC8
   host.rect(x - 24, 164, 48, 24, panel_col)
@@ -1434,7 +2198,7 @@ local function stall_draw(wx, sprite, who, label, slots)
       local cx = x + (i == 1 and -34 or 34)
       local s = slots[i]
       if s and s.id then
-        item_icon(s.id, s.grade, cx, 168, 8)
+        item_icon(s.id, s.grade, cx, 168, 8, s.sp)
         if G.grade_fx_t > 0 then
           local k = 1 - G.grade_fx_t / 2.6
           spr("sparkle", cx + 12, 142 + k * 22, 2)
@@ -1450,8 +2214,16 @@ local function stall_draw(wx, sprite, who, label, slots)
              0x4A3220, 2)
     end
   end
-  local lw = math.max(68, #label * 6 + 18)
-  if not G.bubble then pill(x - lw / 2, 60, lw, label, C.ink) end
+  if label and label ~= "" then
+    local lw = math.max(68, #label * 6 + 18)
+    local px0 = clamp(x - lw / 2, 4, W - lw - 4)
+    -- sign yields to AUTO PLAN button zone (244..316, 30..74)
+    local plan_hit = G.auto and px0 + lw > 244 and px0 < 316
+    if not G.bubble and not plan_hit then
+      pill(x - lw / 2, 60, lw, label, C.ink)
+      G.signs_shown = (G.signs_shown or 0) + 1
+    end
+  end
 end
 local SEED_GOODS = {{id="pumpkin", grade=2, price=20},
                     {id="carrot", grade=2, price=20}}
@@ -1469,6 +2241,29 @@ local function camphor_draw(wx)
   if not visible(wx, 66) then return end
   spr("tree_peach", sx(wx) - 48, 76, 3 + math.floor(G.t / 1.1) % 2)
 end
+function MOOD.banana_tree_draw()
+  if not visible(X_BTREE, 66) then return end
+  local x = sx(X_BTREE)
+  if not G.btree_planted then
+    -- plantable spot: mound + sign, sapling from seed stall
+    host.circle(x, 202, 20, 0x8A5A3B); host.circle(x, 198, 14, 0xA8764A)
+    host.rect(x - 2, 164, 4, 34, 0x8A5A3B)
+    MOOD.paper(x - 34, 140, 68, 22, true)
+    text_c(x, 147, "BANANA?", 0x4A3220, 1)
+    return
+  end
+  -- reuse tree_peach frames (camphor frames) + banana bunches
+  spr("tree_peach", x - 48, 76, 3 + math.floor(G.t / 1.1) % 2)
+  if G.btree_t <= 0 then
+    for _, o in ipairs({{-30, 126}, {26, 118}, {-2, 144}}) do
+      item_icon("banana", nil, x + o[1], o[2], 6)
+    end
+  else
+    host.circle(x + 16, 118, 5, 0x84CC68)
+    host.circle(x - 18, 128, 4, 0x84CC68)
+  end
+  if not G.bubble and not (G.auto and x + 40 > 244 and x - 40 < 316) then pill(x - 40, 58, 80, "BANANA TREE", C.ink) end
+end
 local function plot_xy(i)
   -- single row of 12 plots (Lin 2026-12-27): unambiguous bubbles/taps
   return X_FARM + (i - 1) * 38, 202
@@ -1483,7 +2278,22 @@ local function farm_draw()
       spr("soil", x - 17, fy - 14, pl.watered and 2 or 1)
       if pl.crop then
         local bounce = pl.stage >= 2 and math.abs(math.sin(G.t * 3 + i)) * 2 or 0
-        spr(CROP_SPR[pl.crop], x - 17, fy - 32 - bounce, pl.stage + 1)
+        if pl.crop == "banana" then
+          -- pixel banana plant: stem, broad leaves, bunch at ripe
+          host.rect(x - 2, fy - 30 - bounce, 4, 18, 0x35704A)
+          for _, o in ipairs({{-14,-34},{12,-36},{-8,-42},{8,-44}}) do
+            host.rect(x + o[1], fy + o[2] - bounce, 14, 5, 0x4E9A52)
+            host.rect(x + o[1] + 2, fy + o[2] - 2 - bounce, 10, 3, 0x84CC68)
+          end
+          if pl.stage >= 1 then
+            item_icon("banana", nil, x + 8, fy - 24 - bounce, 8)
+          end
+          if pl.stage >= 2 then
+            item_icon("banana", nil, x - 10, fy - 20 - bounce, 8)
+          end
+        else
+          spr(CROP_SPR[pl.crop], x - 17, fy - 32 - bounce, pl.stage + 1)
+        end
         if pl.watered and pl.stage < 2 then
           host.circle(x - 8, fy - 30, 2, 0xA8E2F0)
           host.circle(x + 7, fy - 34, 2, 0xA8E2F0)
@@ -1493,11 +2303,109 @@ local function farm_draw()
   end
   if visible(X_FARM + 209, 60) and not G.bubble then pill(sx(X_FARM + 209) - 34, 112, 68, "FARM", C.ink) end
 end
+function MOOD.lot_decor_draw(x)
+  local mask = G.lot.decor_mask
+  local function has(i) return math.floor(mask / 2 ^ (i - 1)) % 2 == 1 end
+  if has(3) then  -- fence, left
+    for i = 0, 4 do
+      host.rect(x - 90 + i * 9, 188, 5, 24, 0xFFF3D8)
+      host.rect(x - 90 + i * 9, 185, 5, 4, 0xE8D3A8)
+    end
+    host.rect(x - 92, 196, 46, 4, 0xE8D3A8)
+  end
+  if has(2) then  -- lamp, left of door
+    host.rect(x - 70, 162, 4, 50, 0x3A4A56)
+    host.circle(x - 68, 156, 9, 0xFFE9A8)
+    host.circle(x - 68, 156, 5, 0xFFF6C8)
+    host.rect(x - 76, 146, 16, 4, 0x3A4A56)
+  end
+  if has(1) then  -- flower box, front centre
+    host.rect(x - 24, 198, 48, 10, 0x8A5A3B)
+    for i = 0, 5 do
+      host.circle(x - 18 + i * 8, 194, 4,
+        i % 2 == 0 and 0xF26076 or 0xFFD93A)
+      host.rect(x - 19 + i * 8, 196, 3, 4, 0x35704A)
+    end
+  end
+  if has(4) then  -- banner, right
+    host.rect(x + 76, 140, 4, 72, 0x8A5A3B)
+    host.rect(x + 80, 144, 24, 14, 0xE86A8A)
+    host.rect(x + 80, 151, 24, 3, 0xFFF3D8)
+    host.rect(x + 100, 144, 5, 14, 0xC84A6A)
+  end
+  if has(5) then  -- gnome-class prop, right front
+    host.rect(x + 44, 188, 12, 8, 0xE84A4A)
+    host.rect(x + 47, 182, 6, 7, 0xE84A4A)
+    host.circle(x + 50, 198, 6, 0xF2C9A0)
+    host.rect(x + 45, 200, 10, 10, 0xFFF6E3)
+    host.rect(x + 44, 208, 12, 5, 0x4A90D9)
+  end
+end
+function MOOD.lot_draw()
+  if not visible(X_LOT, 110) then return end
+  local x, l = sx(X_LOT), G.lot
+  if l.state == 0 then  -- wasteland: dirt, weeds, rocks, stump
+    host.rect(x - 72, 180, 144, 34, 0xB89868)
+    host.rect(x - 72, 180, 144, 5, 0x9A7A4E)
+    for i = 0, 9 do
+      local wx = x - 64 + i * 14
+      host.rect(wx, 192 + (i * 7) % 14, 3, 9, 0x7A8A4A)
+      host.rect(wx + 4, 196 + (i * 5) % 10, 3, 7, 0x8A9A5A)
+    end
+    host.circle(x - 44, 204, 8, 0x8A9AAA); host.circle(x + 48, 200, 6, 0x7A8A96)
+    host.rect(x + 28, 192, 14, 12, 0x8A5A3B)  -- stump
+    host.circle(x + 35, 192, 7, 0xC8A878)
+    for i = 0, 3 do host.rect(x - 70 + i * 46, 178, 4, 22, 0x8A5A3B) end
+    host.rect(x - 70, 184, 140, 3, 0xA8764A)
+    host.rect(x - 59, 150, 6, 38, 0x8A5A3B)
+    MOOD.paper(x - 96, 122, 80, 30, true)
+    text_c(x - 56, 128, "LOT FOR SALE", 0x4A3220, 1)
+    text_c(x - 56, 140, "400", 0x8A2020, 2)
+  elseif l.state == 1 then  -- reclaimed: cleared, ready to build
+    host.rect(x - 72, 190, 144, 24, 0xC8A878)
+    host.rect(x - 72, 190, 144, 4, 0xA8845C)
+    for i = 0, 5 do host.circle(x - 55 + i * 22, 202, 3, 0xA8845C) end
+    host.rect(x - 59, 150, 6, 40, 0x8A5A3B)
+    MOOD.paper(x - 96, 122, 80, 30, true)
+    text_c(x - 56, 128, "YOUR LOT", 0x4A3220, 1)
+    text_c(x - 56, 140, "BUILD?", 0x35704A, 2)
+  elseif l.state == 2 then  -- scaffold, resident watching
+    host.rect(x - 66, 196, 132, 18, 0xC8A878)
+    for _, dx in ipairs({-52, -18, 18, 52}) do
+      host.rect(x + dx, 118, 5, 82, 0x8A5A3B)
+    end
+    for _, yy in ipairs({118, 146, 174}) do
+      host.rect(x - 56, yy, 116, 5, 0xA8764A)
+    end
+    host.line(x - 56, 118, x, 92, 0x8A5A3B)
+    host.line(x + 56, 118, x, 92, 0x8A5A3B)
+    host.line(x - 52, 196, x - 18, 150, 0xA8764A)
+    host.line(x + 52, 196, x + 18, 150, 0xA8764A)
+    for i = 0, 4 do host.rect(x + 30, 196 - i * 14, 18, 3, 0xC89868) end
+    MOOD.paper(x - 108, 96, 88, 22, true)
+    text_c(x - 64, 103, "BUILDING...", 0x4A3220, 1)
+    draw_avatar(l.resident, x + 78, 214, 56, "wave", true, 1)
+    MOOD.twin_mark(l.resident, x + 78, 214, 56)
+  else  -- finished house (locked sprite proportions) + decor
+    local h = MOOD.lot_house(l.house)
+    if h.id == "round" then house_round(X_LOT)
+    elseif h.id == "wide" then house_wide(X_LOT)
+    elseif h.id == "aframe" then house_aframe(X_LOT)
+    else spr("house_mushroom", x - 59, 88, 1) end
+    MOOD.lot_decor_draw(x)
+    draw_avatar(l.resident, x + 66, 214, 56, "idle", true, 1)
+    MOOD.twin_mark(l.resident, x + 66, 214, 56)
+    if not G.bubble then
+      pill(x - 52, 52, 104,
+        MOOD.npc_name(l.resident) .. "'S HOUSE", C.ink)
+    end
+  end
+end
 local function lake_draw()
   if not visible(X_LAKE + 80, 190) then return end
   local x = sx(X_LAKE)
   local fr = 1 + math.floor(G.t / 0.7) % 2
-  for tx = x - 24, x + 300, 64 do
+  for tx = x - 24, x + 172, 64 do  -- shore ends before lot
     spr("water_tile", tx, 150, fr); spr("water_tile", tx, 186, 3 - fr)
     spr("water_tile", tx, 222, fr)
   end
@@ -1539,11 +2447,16 @@ local function hud()
     .. " " .. MOOD.mood_face(), C.ink2, 1)
   for i = 1, G.can_tier do host.circle(128 + i * 7, 24, 2, C.blueD) end
   pill(216, 8, 96, "", C.ink)
-  spr("sparkle", 220, 9, 1)
-  host.text(242, 11, string.format("%.1f", G.rating), C.ink, 2)
+  spr("sparkle", 219, 9, 1)
+  G.rating_shown = MOOD.rating_label()
+  host.text(238, 11, G.rating_shown, C.ink, 2)
   host.text(280, 14, G.auto and "AUTO"
     or G.market_open and "OPEN" or "SHUT",
     G.auto and C.blueD or G.market_open and 0x35704A or C.red, 1)
+  local _, _, pfrac = MOOD.perk_progress()
+  G.perk_frac = pfrac
+  host.rect(224, 24, 80, 3, 0xE8DFC8)
+  host.rect(224, 24, math.floor(80 * pfrac), 3, 0xB07A2A)
   if G.say_t > 0 and G.screen == "world" then
     local w = math.max(84, #G.say * 6 + 24)
     local cx = clamp(sx(G.px), w / 2 + 4, W - w / 2 - 4)
@@ -1556,10 +2469,14 @@ local function hud()
   end
   if G.auto and G.gift_pending and G.screen == "world" then
     btn(8, 150, 84, 40, C.pink,
-      "GIFT? " .. G.gift_pending.price, C.white, 1) -- hit 88x44
+      "GIFT? " .. G.gift_pending.price, C.white, 1) -- cell 88x48
   end
   if G.auto and G.screen == "world" then
-    btn(248, 150, 64, 40, C.orange, "PLAN", C.ink, 1) -- hit 68x44
+    -- PLAN floats top-right under HUD: clear of price tags
+    -- (y180), customer bubble (y72+), dialogue (y202)
+    rrect(244, 30, 72, 44, 10, C.ink)
+    btn(248, 34, 64, 36, C.orange, "PLAN", C.ink, 2) -- cell 68x48
+    G.plan_btn_y = 52
   end
   -- direction hints: waiting customer / bunny offscreen is
   -- never silent (eval: silent customer loss far away)
@@ -1585,6 +2502,11 @@ local function hud()
       end
     end
   end
+  if G.screen == "world" and not G.auto and not G.cust and (G.stall[1].id or G.stall[2].id)
+      and G.market_open and math.abs(G.px - X_STALL) < 130 then
+    pill(sx(X_STALL) - 62, 34, 124, "CUSTOMER COMING...", C.ink)
+    G.cust_hint = true
+  else G.cust_hint = false end
   if G.toast_t > 0 then
     -- validation dialogue: full-width cream box, pink FARM tag
     rrect(8, 202, 304, 34, 10, C.ink)
@@ -1642,6 +2564,15 @@ local function current_bubble()
   if math.abs(G.px - (X_HOUSE + 20)) < 70 then
     return {label="HOME", act="home", label2="COOK", act2="cook"}
   end
+  if math.abs(G.px - X_BTREE) < 50 then
+    if not G.btree_planted then
+      return {label="PLANT TREE", act="planttree"}
+    elseif G.btree_t <= 0 then
+      return {label="SHAKE", act="shakebanana"}
+    else
+      return {label="GROWING...", act="btreewait"}
+    end
+  end
   if math.abs(G.px - X_TREE) < 50 then return {label="SHAKE", act="shake"} end
   if math.abs(G.px - X_STALL) < 56 then
     return {label="LIST", act="list", label2="ORDERS", act2="orders"}
@@ -1650,7 +2581,8 @@ local function current_bubble()
     return {label="SEEDS", act="seeds", label2="TOOLS", act2="tools"}
   end
   if math.abs(G.px - X_DECOR) < 56 then
-    return {label="DECOR", act="decor", label2="CHAT", act2="chat"}
+    return {label="DECOR", act="decor", label2="CHAT", act2="chat",
+            who="girl"}
   end
   if math.abs(G.px - X_SNACK) < 34 then
     if G.request and G.request.item == "banana"
@@ -1659,11 +2591,23 @@ local function current_bubble()
       return {label="BANANA 40", act="buybanana",
               label2="SNACK 15", act2="snack"}
     end
-    return {label="DRINK 10", act="drink",
+    return {label="DRINKS", act="cart",
             label2="SNACK 15", act2="snack"}
   end
   if math.abs(G.px - X_VHOUSE) < 56 then
-    return {label="GIFT", act="gift", label2="CHAT", act2="chat"}
+    return {label="GIFT", act="gift", label2="CHAT", act2="chat",
+            who="ana"}
+  end
+  if math.abs(G.px - X_LOT) < 70 then
+    local l = G.lot
+    if l.state == 0 then
+      return {label="RECLAIM 400", act="reclaim"}
+    elseif l.state == 1 then
+      return {label="BUILD", act="build"}
+    elseif l.state == 2 then
+      return {label="BUILDING", act="building"}
+    end
+    return {label="CHAT", act="chat", who=l.resident}
   end
   if math.abs(G.px - (X_LAKE + 30)) < 70 then
     return {label="FISH", act="fish", label2="WATER", act2="fetch"}
@@ -1680,7 +2624,7 @@ local function do_plant(pi, forced)
     for _, o in ipairs(G.orders) do
       if not o.done and CROP_INFO[o.id] then order[#order + 1] = o.id end
     end
-    order[#order + 1] = CROPS[(pi - 1) % 3 + 1]
+    order[#order + 1] = CROPS[(pi - 1) % #CROPS + 1]
     for _, id in ipairs(CROPS) do order[#order + 1] = id end
   end
   for _, id in ipairs(order) do
@@ -1722,6 +2666,8 @@ local function do_pick(pi)
   local pl = G.plots[pi]
   local g = roll_grade(pl.care)
   add_inv(pl.crop, g, 1)
+  if G.plan_stats then
+    G.plan_stats.picked = (G.plan_stats.picked or 0) + 1 end
   toast(GRADE_CH[g] .. " " .. ITEMS[pl.crop].name .. "!")
   if G.first_coin then toast("LIST IT AT MP STALL >") end
   set_anim("pick", 1.4); host.tone(880, 90)
@@ -1737,6 +2683,29 @@ local function do_shake()
   add_inv("peach", g, 2)
   set_anim("shake", 1.0)
   toast("2 " .. GRADE_CH[g] .. " PEACHES!"); host.tone(760, 90); save()
+end
+function MOOD.do_plant_btree()
+  if G.btree_planted then return end
+  if (G.seeds.banana or 0) <= 0 then
+    toast("BUY BANANA SAPLING AT SEEDS"); return
+  end
+  G.seeds.banana = G.seeds.banana - 1
+  G.btree_planted, G.btree_t = true, 120
+  if G.snapshot then G.snapshot.banana_tree =
+    {planted=1, timer=120} end
+  set_anim("plant", 1.2); toast("BANANA TREE PLANTED!")
+  host.tone(660, 90); save()
+end
+function MOOD.do_shake_banana()
+  if not G.btree_planted then MOOD.do_plant_btree(); return end
+  if G.btree_t > 0 then toast("BANANAS GROWING..."); return end
+  G.btree_t = 180
+  local g = roll_grade(1)
+  add_inv("banana", g, 2)
+  set_anim("shake", 1.0)
+  if G.snapshot then G.snapshot.banana_tree =
+    {planted=1, timer=180} end
+  toast("2 " .. GRADE_CH[g] .. " BANANAS!"); host.tone(760, 90); save()
 end
 local function do_bonk()
   set_anim("bonk", 0.7); toast("BUNNY SHOOED!"); host.tone(300, 120)
@@ -1754,7 +2723,7 @@ local function slot_attract(pers, sl)
   -- demand elasticity: price vs suggested, grade/personality match
   if not sl or not sl.id then return 0 end
   local mul = sl.mul or 1
-  local a = 1 / (mul ^ 1.5)
+  local a = 1 / mul  -- revenue-rate neutral tiers (0.19.1)
   local name = PERS[pers]
   if name == "COLLECTOR" then a = a * ({0.5, 1, 1.7})[sl.grade]
   elseif name == "BARGAIN" then a = a * ({1.7, 1, 0.55})[sl.grade]
@@ -1763,6 +2732,7 @@ local function slot_attract(pers, sl)
     if sl.id == "pie" or sl.id == "soup" or sl.id == "jam"
         or sl.id == "stew" then a = a * 1.5 end
   elseif name == "PROUD" then a = a * ({0.7, 1, 1.35})[sl.grade] end
+  if sl.id == G.trend_item then a = a * 1.8 end  -- daily trend
   return a
 end
 local function demand_factor()
@@ -1778,44 +2748,63 @@ local function cust_interval()
   local base = 15 + host.rand(10)
   local d = math.max(0.25, demand_factor())
   local iv = base / d / perk_spawn_mul()
-  if G.auto then iv = iv * (1.7 + laziness() * 0.6) end
+  if G.auto then iv = iv * (2.4 + laziness() * 0.8) end
   return iv
 end
+local function first_stall_sale()
+  return G.first_stall and true or false
+end
+G.qa_first_stall_sale = first_stall_sale
 local function spawn_customer()
   if not stall_has_items() then return end
-  local pers = G.first_coin and 2 or host.rand(4)  -- FOODIE first
+  local pers = (G.first_coin or first_stall_sale()) and 2
+    or host.rand(4)  -- FOODIE first stall customer
   local w1 = slot_attract(pers, G.stall[1])
   local w2 = slot_attract(pers, G.stall[2])
   local slot
   if w1 <= 0 then slot = 2
   elseif w2 <= 0 then slot = 1
   else slot = host.rand(100) <= w1 / (w1 + w2) * 100 and 1 or 2 end
-  G.cust = {x=X_STALL + (G.first_coin and 120 or 190),
+  local first = G.first_coin or first_stall_sale()
+  G.cust = {x=X_STALL + (first and 120 or 190),
             state="walk", slot=slot, pers=pers,
             who=({"ana", "girl", "mapupu"})[host.rand(3)],
-            wait=G.first_coin and 60 or 25,
-            auto_t=4 + laziness() * 8}
+            wait=first and 60 or 25,
+            auto_t=8 + laziness() * 10}
 end
 local function start_haggle()
   local s = G.stall[G.cust.slot]
-  local will = 70 - ((s.mul or 1) - 1) * 45
+  local will = 70 - ((s.mul or 1) - 1) * 30
   local name = PERS[G.cust.pers]
   if (name == "COLLECTOR" and s.grade == 3)
       or (name == "BARGAIN" and s.grade == 1) then will = will + 12
   elseif (name == "COLLECTOR" and s.grade == 1)
       or (name == "BARGAIN" and s.grade == 3) then will = will - 15 end
+  if s.id == G.trend_item then will = will + 12 end
   will = clamp(math.floor(will + 0.5), 35, 90)
   G.hag = {price=s.price, base=s.price, will=will, will_disp=will,
            moves=0, used={0,0,0,0}, flash=0, msg=""}
   G.screen = "haggle"
 end
+-- v0.19.3 balance (Expert): STORY was safe-positive in 3 of 4
+-- personalities (dead choice). Now STORY is the collector play
+-- with a real will cost, FOODIE wants SWEET, BARGAIN only
+-- DISCOUNT, PROUD wants SWEET and PUSH is the mine. No button
+-- is best price+will for more than one personality.
 local HAG_FX = {  -- [pers][button] = {price%, will}
-  COLLECTOR={{25,-5},{5,10},{15,-35},{-10,-10}},
-  FOODIE={{10,15},{5,20},{10,-30},{-10,5}},
-  BARGAIN={{5,-25},{0,-5},{10,-45},{-15,30}},
-  PROUD={{5,0},{5,25},{15,-50},{-10,-15}},
+  COLLECTOR={{20,-12},{5,10},{15,-35},{-10,-15}},
+  FOODIE={{8,5},{5,20},{10,-30},{-8,8}},
+  BARGAIN={{5,-30},{0,-5},{10,-45},{-15,30}},
+  PROUD={{5,-10},{5,25},{15,-50},{-10,-15}},
 }
 local HAG_BTNS = {"STORY", "SWEET", "PUSH", "DISCOUNT"}
+MOOD.HAG_FX, MOOD.HAG_DIM = HAG_FX, HAG_DIM  -- eval surface
+G.eval_balance = {hag_fx=HAG_FX, hag_dim=HAG_DIM, crop_econ={}}
+MOOD.CROP_ECON = G.eval_balance.crop_econ
+for _, id in ipairs(CROPS) do
+  MOOD.CROP_ECON[id] = {price=ITEMS[id].price,
+    seed=CROP_INFO[id].seed, stage_s=CROP_INFO[id].stage_s}
+end
 local HAG_DIM = {1, 0.5, 0.25, 0.1}  -- diminishing per repeat
 local function haggle_move(b)
   if G.hag.moves >= 4 then  -- hard cap: no infinite exploit
@@ -1871,8 +2860,9 @@ local function finish_sale(stars)
       G.plan_stats.list_value = G.plan_stats.list_value + s.price
     end
   end
-  if G.first_coin then
-    G.first_coin = false; host.kv_set("mf_first", "0")
+  if G.first_coin or G.first_stall then
+    G.first_coin = false; G.first_stall = false
+    host.kv_set("mf_first", "0")
     -- cooking/fishing guidance only AFTER first sale (Expert)
     muse_say("NOW TRY COOK + FISH!")
   end
@@ -1884,7 +2874,10 @@ local function finish_sale(stars)
 end
 local function change_coin(v)
   if G.chg.given + v > G.chg.due then
-    G.chg.errors = G.chg.errors + 1; host.tone(240, 120); return
+    G.chg.errors = G.chg.errors + 1
+    G.chg.reject_t = 0.9; G.chg.reject_v = v
+    toast("TOO MUCH - LEFT " .. (G.chg.due - G.chg.given))
+    host.tone(240, 120); return
   end
   G.chg.given = G.chg.given + v; host.tone(880, 60)
   G.chg.given_coins[#G.chg.given_coins + 1] = v
@@ -1905,6 +2898,7 @@ end
 
 -- ---------- cooking ----------
 local function start_cook()
+  G.cook_page = 0
   G.cook = {picked={}, phase="pick", needle=0, dir=1, t=0}
   G.screen = "cook"
 end
@@ -1976,13 +2970,29 @@ end
 -- was off in the morning, the plan is requested on next open
 -- that day. No response/timeout -> local fallback planner
 -- below, same plan shape, so a Muse response simply replaces it.
--- Firmware trigger/state-report calls are NOT whitelisted yet
--- (validator rejects unknown/dynamic host access), so this
--- adapter returns nil today: fallback plan, snapshot prepared
--- in G.snapshot, game never blocks. When firmware ships
--- host.muse / host.muse_result / host.state_report, wire them
--- here only; plan shape and sanitize below stay unchanged.
-local function ext_host(name) return nil end
+-- Beta.50 wiring (v0.19.3): host.muse_trigger fires the
+-- firmware-compiled fixed command farm_avatar_today with
+-- integer-coded params (season, weather, coins bucket,
+-- rating, ripe) and host.state_report publishes the typed
+-- snapshot below. Both are guarded: absent on pre-beta.50
+-- firmware / in sim, the game runs the local fallback plan
+-- and never blocks. HONEST LIMIT: beta.50 has NO reply route
+-- back to the app (no host.muse_result), so a live Muse plan
+-- cannot replace the fallback yet; the trigger tells Muse to
+-- read the snapshot and act outside the app. Plan source
+-- stays "fallback" until a reply route ships -- never label
+-- a local plan as Muse's. MUSE_CONFIG.plan (pushed config)
+-- still applies via sanitize_plan below.
+local function ext_host(name)
+  if name == "muse_trigger" then return host.muse_trigger end
+  if name == "state_report" then return host.state_report end
+  return nil  -- muse_result: does not exist in beta.50
+end
+local function coins_bucket(c)
+  if c < 100 then return 0 elseif c < 300 then return 1
+  elseif c < 600 then return 2 elseif c < 1200 then return 3
+  elseif c < 2500 then return 4 end return 5
+end
 local function orders_done_n()
   local n = 0
   for _, o in ipairs(G.orders) do if o.done then n = n + 1 end end
@@ -1998,7 +3008,7 @@ local function state_snapshot(reason)
   end
   for _, id in ipairs(ITEM_ORDER) do
     for g = 1, 3 do
-      if G.inv[id][g] > 0 and #inv < 16 then
+      if G.inv[id][g] > 0 and #inv < 32 then
         inv[#inv + 1] = {item=id, grade=g, n=G.inv[id][g]}
       end
     end
@@ -2017,9 +3027,30 @@ local function state_snapshot(reason)
   for _, id in ipairs(G.room.floor_slots) do if id ~= "" then furn[#furn+1]=id end end
   return {
     schema=1, reason=reason or "auto", day=day_number(), hour=G.hour,
-    mode=G.auto and "auto" or G.screen, coins=G.coins,
+    mode=G.auto and "auto" or G.screen, auto=G.auto and 1 or 0,
+    coins=G.coins,
     rating_x10=math.floor(G.rating * 10 + 0.5),
-    weather=0, season=0, plots=plots, inventory=inv, stall=stall,
+    weather=G.weather_code, season=0, plots=plots,
+    inventory=inv, stall=stall,
+    trend={item=G.trend_item, day=day_number()},
+    weather_name=G.weather_name,
+    planning_hint=MOOD.planning_hint(),
+    lot={state=G.lot.state, house=G.lot.house,
+      resident=G.lot.resident, decor_n=G.lot.decor_n,
+      decor_mask=G.lot.decor_mask,
+      scaffold_day=G.lot.scaffold_day,
+      finish_day=G.lot.finish_day, note=G.lot_note,
+      cost=MOOD.lot_cost(), save_goal=G.lot.save_goal},
+    villagers=(function()
+      local v = {}
+      for _, id in ipairs({"ana", "girl", "mapupu"}) do
+        local f = MOOD.friend_entry(id)
+        v[id] = {tier=MOOD.friend_tier(id), buys=f.buys,
+          gifts=f.gifts, orders=f.orders, room=f.room,
+          last_gift=f.last_gift}
+      end
+      return v
+    end)(),
     orders=orders, tools={can=G.can_tier, rod=G.rod_tier,
       water=G.bucket, capacity=can_cap()},
     room={stars=room_rating(), furniture=furn},
@@ -2038,6 +3069,12 @@ local function state_snapshot(reason)
     board_choice="", board_choice_day=0,  -- deprecated 0.15.1
     plan_board_choice="",  -- deprecated: strategy via Muse plan
     plan_source=(G.plan and G.plan.source) or "",
+    plan_goals=G.plan and G.plan.goals or {},
+    sales=G.sales, perk_next=MOOD.perk_next(),
+    seeds={pumpkin=G.seeds.pumpkin, carrot=G.seeds.carrot,
+      strawberry=G.seeds.strawberry, banana=G.seeds.banana or 0},
+    banana_tree={planted=G.btree_planted and 1 or 0,
+      timer=math.floor(math.max(0, G.btree_t))},
     fish_species=G.fish_species,
     summary=G.report and {day=G.report.day or 0,
       earned=G.report.earned, sold=G.report.sold,
@@ -2052,11 +3089,82 @@ local function state_snapshot(reason)
           line="", new=0, choice="", choice_day=0},
   }
 end
+-- Typed snapshot for host.state_report: exactly the manifest
+-- state_schema fields, codes/ints/bools only, <=2048 B.
+-- G.snapshot above stays the rich internal shape for sim/eval;
+-- only this compact table crosses to the core.
+local function typed_snapshot()
+  local snap = G.snapshot
+  local plots, inv, stall, orders = {}, {}, {}, {}
+  for i, pl in ipairs(snap.plots) do
+    plots[i] = {crop=pl.crop ~= "" and pl.crop or "none",
+      stage=pl.stage, watered=pl.watered == 1}
+  end
+  for i, e in ipairs(snap.inventory) do
+    if i <= 16 then
+      inv[#inv + 1] = {item=e.item, grade=e.grade, n=e.n} end
+  end
+  for i, sl in ipairs(snap.stall) do
+    stall[i] = {item=sl.item ~= "" and sl.item or "none",
+      grade=sl.grade, price=sl.price}
+  end
+  for i, o in ipairs(snap.orders) do
+    orders[i] = {villager=string.lower(o.villager), item=o.item,
+      grade=o.grade, n=o.n, reward=o.reward, done=o.done == 1}
+  end
+  local furn = {}
+  for i, id in ipairs(snap.room.furniture) do
+    if i <= 8 then furn[#furn + 1] = id end
+  end
+  return {
+    coins=snap.coins, rating_x10=snap.rating_x10, day=snap.day,
+    hour=snap.hour, mode=snap.auto == 1 and "auto"
+      or (snap.mode == "world" and "play" or snap.mode),
+    weather=snap.weather_name, trend=snap.trend.item,
+    mood=snap.mood, sales=snap.sales,
+    plan_source=snap.plan_source ~= "" and snap.plan_source
+      or "none",
+    plots=plots, inventory=inv, stall=stall, orders=orders,
+    tools={can_tier=snap.tools.can, rod_tier=snap.tools.rod,
+      water=snap.tools.water, capacity=snap.tools.capacity},
+    room={stars=snap.room.stars, furniture=furn},
+    lot={state=snap.lot.state,
+      house=snap.lot.house ~= "" and snap.lot.house or "none",
+      resident=snap.lot.resident ~= "" and snap.lot.resident
+        or "none",
+      decor_n=snap.lot.decor_n},
+    spend_today=snap.spend.today, spend_cap=snap.spend.cap,
+    gift_n=snap.gift.n,
+  }
+end
 local function report_state(reason)
   G.snapshot = state_snapshot(reason)
   local fn = ext_host("state_report")
-  if fn then fn(G.snapshot) end  -- guarded: absent on old firmware
+  G.state_report_ok = nil
+  if fn then
+    local ok, why, dropped = fn(typed_snapshot())
+    G.state_report_ok, G.state_report_why = ok, why
+    G.state_report_dropped = dropped
+  end
   return G.snapshot
+end
+-- Fire farm_avatar_today once per day (firmware cooldown 1 h,
+-- global caps in core). Integer codes only; result recorded
+-- for eval, never blocks, fallback plan already in hand.
+local function fire_avatar_today(snap)
+  local fn = ext_host("muse_trigger")
+  G.trigger_ok, G.trigger_why = nil, "unavailable"
+  if not fn then return false end
+  local ripe = 0
+  for _, pl in ipairs(snap.plots) do
+    if pl.crop ~= "" and pl.stage >= 2 then ripe = ripe + 1 end
+  end
+  local ok, why = fn("farm_avatar_today", snap.season or 0,
+    snap.weather or 0, coins_bucket(snap.coins),
+    clamp(math.floor(snap.rating_x10 / 10 + 0.5), 0, 5),
+    math.min(ripe, 99))
+  G.trigger_ok, G.trigger_why = ok, why
+  return ok and true or false
 end
 -- Stretch joke goals: Muse batch-generates these in the daily
 -- pack / avatar_today response (stretch_goals list); game picks
@@ -2071,6 +3179,25 @@ local STRETCH_FALLBACK = {
 local function pick_stretch(list, day)
   if not list or #list == 0 then list = STRETCH_FALLBACK end
   return list[day % #list + 1]
+end
+function MOOD.order_sourceable(id)
+  if inv_count(id) > 0 then return true end
+  if id == "peach" or id == "fish" or id == "banana" then
+    return true end
+  for _, c in ipairs(CROPS) do if c == id then return true end end
+  if MOOD.cart_goods then
+    for _, g in ipairs(MOOD.cart_goods()) do
+      if g.id == id then return true end
+    end
+    for _, d in ipairs(MOOD.CART_DRINKS or {}) do
+      if d.id == id then return true end
+    end
+  end
+  for _, r in ipairs(RECIPES) do
+    if r.out == id and inv_count(r.a) > 0
+        and inv_count(r.b) > 0 then return true end
+  end
+  return false
 end
 local function fallback_plan(snap)
   -- Same codes a Muse avatar_today response returns:
@@ -2088,34 +3215,47 @@ local function fallback_plan(snap)
   end
   local open_order = nil
   for _, o in ipairs(snap.orders) do
-    if o.done == 0 then open_order = o; break end
+    if o.done == 0 and MOOD.order_sourceable(o.item) then
+      open_order = o; break end
   end
   local goals, headline = {}, ""
+  -- state-sized concrete goals (Expert): numbers/items from snap
   if ripe > 0 then
     goals[#goals + 1] = "PICK " .. ripe .. " RIPE CROPS"
     headline = "HARVEST FIRST!"
   end
   if open_order then
-    goals[#goals + 1] = "ORDER: " .. open_order.n .. " "
-      .. GRADE_CH[open_order.grade] .. " "
-      .. ITEMS[open_order.item].name
+    goals[#goals + 1] = "ORDER " .. open_order.villager .. " "
+      .. open_order.n .. "X " .. GRADE_CH[open_order.grade] .. " "
+      .. ITEMS[open_order.item].name .. " +" .. open_order.reward
     if focus_item == "" then focus_item = open_order.item end
     if headline == "" then headline = "ORDER DAY!" end
   end
   if inv_n > 0 or snap.stall[1].item ~= "" or snap.stall[2].item ~= "" then
-    goals[#goals + 1] = "SELL AT THE MP STALL"
+    goals[#goals + 1] = "SELL " .. math.max(inv_n, 1)
+      .. " GOODS, COINS " .. snap.coins
     if headline == "" then headline = "MARKET DAY!" end
   end
+  if snap.coins >= 90 then
+    goals[#goals + 1] = "GIFT ANA PLANT 35, MOOD "
+      .. math.floor(snap.mood or 50)
+  end
   local next_can = CAN_PRICE[G.can_tier]
-  if next_can and G.coins < next_can then
+  if dry > 0 and #goals < 3 then
+    goals[#goals + 1] = "WATER " .. dry .. " DRY PLOTS"
+  elseif empty > 0 and #goals < 3 then
+    goals[#goals + 1] = "PLANT " .. empty .. " EMPTY PLOTS"
+  elseif next_can and G.coins < next_can and #goals < 3 then
     goals[#goals + 1] = "SAVE " .. next_can .. " FOR "
       .. CAN[G.can_tier + 1].name
-  elseif dry > 0 then
-    goals[#goals + 1] = "WATER " .. dry .. " DRY PLOTS"
-  elseif empty > 0 then
-    goals[#goals + 1] = "PLANT THE EMPTY ROW"
   end
-  if #goals == 0 then goals[1] = "FISH + GREET NEIGHBORS" end
+  if #goals < 3 then
+    goals[#goals + 1] = "TREND " .. ITEMS[G.trend_item].name
+      .. " " .. string.upper(G.weather_name)
+  end
+  if #goals == 0 then
+    goals[1] = "FISH + GREET, COINS " .. snap.coins
+  end
   while #goals > 3 do table.remove(goals) end
   if headline == "" then headline = "EASY DAY!" end
   -- pricing intent stays inside the manual 0.5x..2.0x band:
@@ -2123,11 +3263,13 @@ local function fallback_plan(snap)
   local mul = focus_grade >= 3 and 1.10
     or focus_grade == 1 and 0.90 or 1.0
   return {
+    build_proposal=MOOD.make_build_proposal(),
     day=snap.day, source="fallback", headline=headline,
     stretch_goals=STRETCH_FALLBACK,
     stretch=pick_stretch(STRETCH_FALLBACK, snap.day),
     say=headline, goals=goals, focus_item=focus_item,
-    spend_cap=math.min(math.floor(G.coins * 0.10), 60),
+    spend_cap=clamp(math.max(35, math.floor(G.coins * 0.10)), 0, 60),
+    gift_goal=snap.coins >= 90 and 35 or nil,
     pricing={item=focus_item, grade=focus_grade, mul=mul},
     schedule={
       {from=6,  to=11, place="farm",    action="farm",  say="PLAN: FARM!"},
@@ -2184,21 +3326,35 @@ local function sanitize_plan(r, snap)
     end
   end
   if #stretch == 0 then stretch = STRETCH_FALLBACK end
+  local concrete = false
+  for _, g in ipairs(goals) do
+    if string.find(g, "%d") then concrete = true end
+  end
+  if not concrete then
+    local fb = fallback_plan(snap)
+    goals = fb.goals
+    if pricing.item == "" then pricing = fb.pricing end
+  end
+  local bp = MOOD.validate_build_proposal(r.build_proposal)
+  if bp and G.lot.proposal_day == snap.day then bp = nil end
   return {day=snap.day, source="muse",
+    build_proposal=bp,
+    dialogue_pack=MOOD.sanitize_dialogue_pack(r.dialogue_pack),
     stretch_goals=stretch, stretch=pick_stretch(stretch, snap.day),
     headline=type(r.headline) == "string"
       and string.sub(r.headline, 1, 24) or "MUSE PLAN!",
     say=type(r.say) == "string" and string.sub(r.say, 1, 24) or "",
     goals=goals, focus_item=pricing.item, pricing=pricing,
-    spend_cap=clamp(math.floor(r.spend_cap
-      or math.min(math.floor(G.coins * 0.10), 60)), 0, 60),
+    spend_cap=clamp(math.max(35, math.floor(r.spend_cap
+      or math.floor(G.coins * 0.10))), 0, 60),
     -- AUTO strategy comes from Muse's daily plan only
     price_mul_all=type(r.price_mul_all) == "number"
       and clamp(r.price_mul_all, 0.5, 2.0) or nil,
     break_mul=type(r.break_mul) == "number"
       and clamp(r.break_mul, 0.5, 2.0) or nil,
     gift_goal=type(r.gift_goal) == "number"
-      and clamp(math.floor(r.gift_goal), 0, 200) or nil,
+      and clamp(math.floor(r.gift_goal), 0, 200)
+      or (snap.coins >= 90 and 35 or nil),
     schedule=sched}
 end
 -- AUTO strategy: Muse daily avatar_today only (Lin 0.15.1).
@@ -2220,17 +3376,23 @@ request_daily_plan = function(trigger)
   G.plan_decided, G.plan_active = false, false
   if muse_on() and MUSE_CONFIG.plan then
     local clean = sanitize_plan(MUSE_CONFIG.plan, snap)
-    if clean then G.plan = clean end
+    if clean then
+      G.plan = clean
+      if clean.dialogue_pack then
+        G.dialogue_pack = clean.dialogue_pack end
+    end
   end
   if G.plan_requested_day ~= snap.day then
     G.plan_requested_day = snap.day
-    local fn = ext_host("muse")
-    if fn then fn("avatar_today", snap) end  -- async; poll below
+    fire_avatar_today(snap)  -- beta.50 fixed command, guarded
   end
   report_state(trigger)  -- snapshot carries plan_source
   return G.plan
 end
 local function poll_plan_response()
+  -- Beta.50 has no host.muse_result: this stays a no-op and
+  -- the fallback plan stands. Kept as the single wire point
+  -- for when a reply route ships.
   if not G.plan or G.plan.source ~= "fallback" or G.plan_decided then
     return
   end
@@ -2240,6 +3402,8 @@ local function poll_plan_response()
   local clean = r and sanitize_plan(r, G.snapshot or state_snapshot("auto"))
   if clean then
     G.plan = clean
+    if clean.dialogue_pack then
+      G.dialogue_pack = clean.dialogue_pack end
     report_state("auto")
     toast("MUSE SENT TODAY'S PLAN")
   end
@@ -2247,6 +3411,7 @@ end
 local function start_auto_session()
   G.screen, G.auto = "world", true
   G.plan_stats = {earned=0, sold=0, list_value=0, drops=0,
+    picked=0, gift0=G.gift_n,
     breaks0=G.lazy.breaks, mistakes0=G.lazy.mistakes,
     orders0=orders_done_n(), coins0=G.coins, t0=G.t}
   report_state("auto")
@@ -2296,7 +3461,7 @@ local function make_report()
     orders0=orders_done_n(), coins0=G.coins, t0=G.t}
   local manual_est, extra = 0, 0
   if st.sold > 0 then
-    -- AUTO got 85% of list, no haggle premium/tip/rating;
+    -- AUTO got 70% of list, no haggle premium/tip/rating;
     -- manual counterfactual = list + ~15% haggle, labelled EST
     manual_est = math.floor(st.list_value * 1.15 + 0.5)
     extra = math.max(0, manual_est - st.earned)
@@ -2348,17 +3513,40 @@ local function ai_step(dt)
   local lazy = laziness()
   ai.wait = ai.wait - dt
   if G.cust and G.cust.state == "wait" then
-    -- lazy auto-sell: slow to notice, 85% of list, no rating/orders
+    -- lazy auto-sell: slow to notice, 70% of list, no rating/orders
     G.cust.auto_t = (G.cust.auto_t or 8) - dt
     if G.cust.auto_t <= 0 then
       local s = G.stall[G.cust.slot]
-      G.chg = {price=math.floor(s.price * 0.85), will=50}
+      G.auto_sale_mul = 0.70  -- Expert: manual haggle must win
+      G.chg = {price=math.floor(s.price * G.auto_sale_mul), will=50}
       finish_sale(0)
     end
     return
   end
+  -- bunny first: AUTO must not watch a crop being eaten
+  if G.bunny then
+    local bx = plot_xy(G.bunny.plot)
+    ai.job = {x=bx, act="bonk"}
+    local dx = bx - G.px
+    if math.abs(dx) > 14 then
+      G.face = dx > 0 and 1 or -1
+      G.px = G.px + G.face * ai_speed() * dt; G.moving = true
+    else
+      G.moving = false; ai.wait = 1.2; do_bonk()
+    end
+    return
+  end
+  -- starter stock listed before breaks/planting in first AUTO
+  -- session: headline loop visible in first 15 minutes
+  local needs_list = false
+  if not (G.stall[1].id and G.stall[2].id) and G.market_open then
+    for _, id in ipairs(ITEM_ORDER) do
+      if inv_count(id) > 0 then needs_list = true; break end
+    end
+  end
+  if needs_list then G.lazy.t = 0 end
   -- frequent breaks: nap / bench / snack / chat / long fishing
-  if G.lazy.t > 0 then
+  if G.lazy.t > 0 and not needs_list then
     local br = LAZY_BREAKS[G.lazy.breaks % #LAZY_BREAKS + 1]
     G.lazy.kind = br.kind
     local dx = br.x - G.px
@@ -2378,7 +3566,7 @@ local function ai_step(dt)
     return
   end
   G.lazy.kind = ""
-  if lazy > 0.05 then
+  if lazy > 0.05 and not needs_list then
     G.lazy.next = G.lazy.next - dt
     if G.lazy.next <= 0 then
       G.lazy.breaks = G.lazy.breaks + 1
@@ -2398,9 +3586,9 @@ local function ai_step(dt)
   if G.treat_next <= 0 and G.market_open then
     local gift_goal = G.plan_active and G.plan
       and G.plan.gift_goal
-    if G.hour >= (gift_goal and 11 or 15) and G.hour < 18
-        and G.gift_day ~= day_number()
-        and G.coins > (gift_goal and 90 or 300) then
+    if not needs_list and G.mood >= 46
+        and G.gift_day ~= day_number() and G.coins >= 90
+        and (not G.plan_active or gift_goal) then
       ai.job = {x=X_VHOUSE, act="gift"}
       local dx = X_VHOUSE - G.px
       if math.abs(dx) > 14 then
@@ -2408,14 +3596,14 @@ local function ai_step(dt)
         G.px = G.px + G.face * ai_speed() * dt; G.moving = true
       else
         G.moving = false; ai.wait = 2.5
-        MOOD.buy_gift(MOOD.gifts[2], "ANA", true)  -- may pend for tap
+        MOOD.buy_gift(MOOD.gifts[1], "ANA", true)  -- cheapest: day1 sink
         G.gift_day = day_number(); MOOD.save_mood()
         G.treat_next = 180
       end
       return
     elseif G.mood < 46 then
       local kind = G.mood < 35 and "snack" or "drink"
-      local ok = MOOD.auto_can_spend(MOOD.treats[kind].price)
+      local ok, why = MOOD.auto_can_spend(MOOD.treats[kind].price)
       if ok then
         ai.job = {x=X_SNACK, act="treat", kind=kind}
         local dx = X_SNACK - G.px
@@ -2428,7 +3616,7 @@ local function ai_step(dt)
         end
         return
       else
-        muse_say(MOOD.savings_reserve() > 0
+        muse_say(why == "reserve"
           and "SAVING... NO TREAT" or "TREAT BUDGET DONE")
         G.treat_next = 180
       end
@@ -2437,7 +3625,7 @@ local function ai_step(dt)
   -- Muse schedule first: go to the scheduled place and do the
   -- scheduled action; farm/sell still use the priority brain
   -- below once there. No entry -> default autopilot.
-  local entry = sched_entry()
+  local entry = not needs_list and sched_entry() or nil
   if entry then
     local key = entry.from .. ":" .. entry.action
     if G.sched_key ~= key then
@@ -2496,7 +3684,12 @@ local function ai_step(dt)
   -- scheduled sell time: listing beats farm chores, otherwise the
   -- goto-stall / farm-job pair oscillates and nothing ever sells
   local job = nil
-  if entry and entry.action == "sell"
+  if not (G.stall[1].id and G.stall[2].id) and G.market_open then
+    for _, id in ipairs(ITEM_ORDER) do
+      if inv_count(id) > 0 then job = {x=X_STALL, act="list"}; break end
+    end
+  end
+  if not job and entry and entry.action == "sell"
      and not (G.stall[1].id and G.stall[2].id) then
     for _, id in ipairs(ITEM_ORDER) do
       if inv_count(id) > 0 then job = {x=X_STALL, act="list"}; break end
@@ -2506,6 +3699,9 @@ local function ai_step(dt)
     local pl = G.plots[i]
     if pl.crop and pl.stage >= 2 then job = {x=plot_xy(i), act="pick", plot=i}; break end
   end end
+  if not job and G.btree_planted and G.btree_t <= 0 then
+    job = {x=X_BTREE, act="shakebanana"}
+  end
   if not job and G.bucket > 0 then
     for i = 1, 12 do
       local pl = G.plots[i]
@@ -2557,7 +3753,8 @@ local function ai_step(dt)
   else
     G.moving = false
     ai.wait = 2 + lazy * 3
-    if job.act == "pick" then do_pick(job.plot)
+    if job.act == "shakebanana" then MOOD.do_shake_banana()
+    elseif job.act == "pick" then do_pick(job.plot)
     elseif job.act == "forget" then
       G.lazy.forgot = true; G.lazy.mistakes = G.lazy.mistakes + 1
       muse_say("FORGOT THE BUCKET..."); toast("FORGOT BUCKET!")
@@ -2593,6 +3790,13 @@ local function ai_step(dt)
           -- duplicates only when nothing else is in stock
           local other = G.stall[3 - i].id
           local best_id, best_b = nil, nil
+          if G.trend_item ~= other and G.batches[G.trend_item] then
+            for _, b in ipairs(G.batches[G.trend_item]) do
+              if b.n > 0 and (not best_b or b.g > best_b.g) then
+                best_id, best_b = G.trend_item, b
+              end
+            end
+          end
           if G.plan_active and G.plan.focus_item ~= ""
               and G.plan.focus_item ~= other then
             for _, b in ipairs(G.batches[G.plan.focus_item]) do
@@ -2633,11 +3837,156 @@ local function ai_step(dt)
           end
         end
       end
-      if G.first_coin then G.cust_t = math.min(G.cust_t, 1.5) end
-      toast("LISTED AT STALL"); save()
+      if first_stall_sale() then
+        G.cust_t = math.min(G.cust_t, 6)
+      else G.cust_t = math.min(G.cust_t, 8) end
+      toast("CUSTOMER COMING!"); save()
     end
   end
 end
+
+
+-- ---------- button density: touch-cell registry ----------
+-- Lin 2027-01-01: the limit is DENSITY, not visual size. One
+-- button per unit area: hit cell >=56x48 (primary >=112x52),
+-- centres >=64px apart, hitboxes never overlap, max 8 cells
+-- per screen incl. core Exit reserve (world 2, minigames 5).
+-- Visuals may be small but centred in their cell. Draw and
+-- handle_tap share these centres; sim enumerates MOOD.ui_cells
+-- per screen and fails closed on any violation.
+MOOD.UI = {
+  done={cx=272,cy=54,w=64,h=48},        -- panel DONE/BACK
+  help={cx=32,cy=32,w=56,h=48}, play={cx=96,cy=168,w=120,h=48},
+  auto={cx=224,cy=168,w=120,h=48}, start={cx=160,cy=192,w=128,h=48},
+  approve={cx=98,cy=192,w=156,h=52}, skip={cx=236,cy=192,w=104,h=48},
+  bp1={cx=58,cy=190,w=100,h=52}, bp2={cx=160,cy=190,w=100,h=52},
+  bp3={cx=262,cy=190,w=100,h=52},
+  close={cx=160,cy=216,w=128,h=48}, report_close={cx=160,cy=212,w=128,h=48},
+  plan_btn={cx=280,cy=52,w=68,h=48}, giftq={cx=50,cy=170,w=88,h=48},
+  haggle={{cx=112,cy=156,w=56,h=80},{cx=176,cy=156,w=56,h=80},
+          {cx=240,cy=156,w=56,h=80},{cx=304,cy=156,w=32,h=80}},
+  settle={cx=192,cy=214,w=192,h=52},
+  coins={{cx=176,cy=144,w=56,h=56},{cx=248,cy=144,w=56,h=56},
+         {cx=288,cy=208,w=56,h=56},{cx=216,cy=208,w=56,h=56},
+         {cx=144,cy=208,w=56,h=56}},
+  cook_back={cx=272,cy=54,w=64,h=48}, cook_more={cx=64,cy=54,w=80,h=48},
+  cook_go={cx=272,cy=128,w=88,h=52},
+  cook_chips={{cx=64,cy=196,w=64,h=56},{cx=128,cy=196,w=64,h=56},
+              {cx=192,cy=196,w=64,h=56},{cx=256,cy=196,w=64,h=56}},
+  list_more={cx=176,cy=54,w=80,h=48},
+  list_slots={{cx=104,cy=110,w=112,h=56},{cx=216,cy=110,w=112,h=56}},
+  list_chips={{cx=96,cy=196,w=64,h=56},{cx=160,cy=196,w=64,h=56},
+              {cx=256,cy=196,w=64,h=56}},
+  price_tiers={{cx=64,cy=168,w=96,h=56},{cx=160,cy=168,w=96,h=56},
+               {cx=256,cy=168,w=96,h=56}},
+  seed_qty={cx=88,cy=54,w=112,h=48},
+  seed_cards={{cx=88,cy=118,w=128,h=64},{cx=232,cy=118,w=128,h=64},
+              {cx=88,cy=198,w=128,h=64},{cx=232,cy=198,w=128,h=64}},
+  tool_can={cx=92,cy=176,w=92,h=48}, tool_rod={cx=228,cy=176,w=92,h=48},
+  plant_cards={{cx=48,cy=130,w=64,h=104},{cx=122,cy=130,w=64,h=104},
+               {cx=196,cy=130,w=64,h=104},{cx=270,cy=130,w=64,h=104}},
+  orders_more={cx=88,cy=54,w=96,h=48},
+  order_fills={{cx=232,cy=104,w=76,h=48},{cx=232,cy=176,w=76,h=48}},
+  decor_buys={{cx=92,cy=180,w=76,h=48},{cx=228,cy=180,w=76,h=48}},
+  gift_buys={{cx=70,cy=178,w=76,h=48},{cx=162,cy=178,w=76,h=48},
+             {cx=254,cy=178,w=76,h=48}},
+  cart_drinks={{cx=68,cy=116,w=80,h=48},{cx=160,cy=116,w=80,h=48},
+               {cx=252,cy=116,w=80,h=48}},
+  cart_goods={{cx=88,cy=196,w=96,h=48},{cx=232,cy=196,w=96,h=48}},
+  build_houses={{cx=216,cy=118,w=64,h=56},{cx=280,cy=118,w=64,h=56},
+                {cx=216,cy=182,w=64,h=56},{cx=280,cy=182,w=64,h=56}},
+  build_residents={{cx=64,cy=140,w=96,h=96},{cx=160,cy=140,w=96,h=96},
+                   {cx=256,cy=140,w=96,h=96}},
+  build_resident_go={cx=160,cy=216,w=160,h=48},
+  build_go={cx=232,cy=116,w=120,h=52}, build_change={cx=232,cy=180,w=120,h=52},
+  room_exit={cx=64,cy=216,w=64,h=48}, room_mode={cx=160,cy=216,w=96,h=48},
+  room_look={cx=256,cy=216,w=96,h=48},
+  room_wall={{cx=56,cy=108,w=76,h=56},{cx=160,cy=108,w=76,h=56},
+             {cx=264,cy=108,w=76,h=56}},
+  room_floor={{cx=44,cy=152,w=64,h=56},{cx=122,cy=152,w=64,h=56},
+              {cx=200,cy=152,w=64,h=56},{cx=278,cy=152,w=64,h=56}},
+}
+-- haggle card 4 centre 304 would clip the 320 screen: cards are
+-- 56 wide at pitch 64 starting cx=112 -> 112/176/240/304, last
+-- cell 288..320 exactly. Visual 48 wide centred at 304 -> 280..328
+-- clips. So haggle row shifts left: centres 104/168/232/296,
+-- cell4 268..324 still clips 4px. Use w=48 for card4? Hit must
+-- be >=56. Final: centres 100/164/228/292, cells 72..128 ..
+-- 264..320, pitch 64, customer avatar zone x<72. SETTLE centre
+-- 196. Adjust registry accordingly:
+MOOD.UI.haggle = {{cx=100,cy=152,w=56,h=72},{cx=164,cy=152,w=56,h=72},
+                  {cx=228,cy=152,w=56,h=72},{cx=292,cy=152,w=56,h=72}}
+MOOD.UI.settle = {cx=196,cy=214,w=192,h=52}
+function MOOD.cell_hit(c, x, y)
+  return x >= c.cx - c.w / 2 and x < c.cx + c.w / 2
+     and y >= c.cy - c.h / 2 and y < c.cy + c.h / 2
+end
+-- worst-case simultaneous clickable cells per screen (sim QA)
+function MOOD.ui_cells(screen)
+  local U, t = MOOD.UI, {}
+  local function add(name, c)
+    t[#t + 1] = {name=name, cx=c.cx, cy=c.cy, w=c.w, h=c.h}
+  end
+  local function adds(name, list)
+    for i, c in ipairs(list) do add(name .. i, c) end
+  end
+  if screen == "title" then
+    add("help", U.help); add("play", U.play); add("auto", U.auto)
+  elseif screen == "howto" then add("start", U.start)
+  elseif screen == "plan" then
+    if G.plan and G.plan.build_proposal then
+      add("approve", U.bp1); add("not_today", U.bp2); add("save", U.bp3)
+    else add("approve", U.approve); add("skip", U.skip) end
+  elseif screen == "planview" then add("close", U.close)
+  elseif screen == "report" then add("close", U.report_close)
+  elseif screen == "world_auto" then
+    add("plan", U.plan_btn); add("giftq", U.giftq)
+  elseif screen == "haggle" then adds("card", U.haggle); add("settle", U.settle)
+  elseif screen == "change" then adds("coin", U.coins)
+  elseif screen == "cook" then
+    add("back", U.cook_back); add("more", U.cook_more)
+    add("cook", U.cook_go); adds("chip", U.cook_chips)
+  elseif screen == "list" then
+    add("done", U.done)
+    if G.list_price and G.list_price > 0 then adds("tier", U.price_tiers)
+    else
+      add("more", U.list_more); adds("slot", U.list_slots)
+      adds("chip", U.list_chips)
+    end
+  elseif screen == "seeds" then
+    add("done", U.done); add("qty", U.seed_qty); adds("card", U.seed_cards)
+  elseif screen == "tools" then
+    add("done", U.done); add("can", U.tool_can); add("rod", U.tool_rod)
+  elseif screen == "plant" then
+    add("done", U.done); adds("card", U.plant_cards)
+  elseif screen == "orders" then
+    add("done", U.done); add("more", U.orders_more)
+    adds("fill", U.order_fills)
+  elseif screen == "decor" then
+    add("done", U.done); adds("buy", U.decor_buys)
+  elseif screen == "gift" then
+    add("done", U.done); adds("gift", U.gift_buys)
+  elseif screen == "cart" then
+    add("done", U.done); adds("drink", U.cart_drinks)
+    adds("good", U.cart_goods)
+  elseif screen == "build_house" then
+    add("done", U.done); adds("house", U.build_houses)
+  elseif screen == "build_resident" then
+    add("done", U.done); adds("resident", U.build_residents)
+    add("build", U.build_resident_go)
+  elseif screen == "build_confirm" then
+    add("done", U.done); add("build", U.build_go)
+    add("change", U.build_change)
+  elseif screen == "interior_floor" then
+    add("exit", U.room_exit); add("mode", U.room_mode)
+    add("look", U.room_look); adds("slot", U.room_floor)
+  elseif screen == "interior_wall" then
+    add("exit", U.room_exit); add("mode", U.room_mode)
+    add("look", U.room_look); adds("slot", U.room_wall)
+  end
+  return t
+end
+G.qa_ui_cells = MOOD.ui_cells  -- sim/QA density assertion
 
 -- ---------- panels / rich UI scenes ----------
 local function scene_bg(lite)
@@ -2662,6 +4011,7 @@ local function scene_bg(lite)
     spr("cloud", -20 + math.sin(G.t * 0.3) * 4, 2, 1)
     spr("cloud", 196, 28, 2)
   end
+  host.rect(0, 158, W, 20, night and 0x46684F or 0x6FB86A)
   if lite == 2 then
     host.rect(0, 178, W, 62, night and 0x4E7E4E or C.grass)
     return
@@ -2695,14 +4045,13 @@ local function scene_bg(lite)
     host.circle(x, 36 + (k * 29 + G.t * 8) % 110, 3, 0xFBC9D8)
   end
 end
--- Tap targets (Lin: small screen): every clickable hitbox is
--- >=44x40 px, adjacent hitboxes touch at most, never overlap.
--- Visuals may be smaller than hitboxes only where noted in README.
-local function panel(title)
-  cream_card(24, 30, 272, 200, 0xFFF3D8)
-  spr("sparkle", 36, 40, 1)
-  text_c(132, 46, title, C.ink, 2)
-  btn(222, 36, 66, 38, C.mintD, "DONE", C.white, 2)  -- hit 74x44
+-- Button density (Lin 2027-01-01): see MOOD.UI registry.
+-- Panel DONE visual centred in its 64x48 cell at (272,54).
+function MOOD.panel(title)
+  cream_card(16, 24, 288, 208, 0xFFF3D8)
+  spr("sparkle", 26, 38, 1)
+  host.text(48, 42, title, C.ink, 2)
+  btn(244, 36, 56, 36, C.mintD, "DONE", C.white, 1)
 end
 local function draw_title()
   draw_sky(); house_mushroom(90 + G.cam); tree_draw(560, true)
@@ -2712,17 +4061,16 @@ local function draw_title()
   G.display_name = "Muse Village"  -- app id stays market-farm (save/Store upgrade)
   text_c(160, 26, "MUSE VILLAGE", C.ink, 2)
   text_c(160, 50, "MARKET FARM - GROW COOK SELL", C.muted, 1)
-  btn(40, 146, 112, 44, C.mintD, "PLAY", C.white, 2)  -- hit 120x48
+  btn(40, 146, 112, 44, C.mintD, "PLAY", C.white, 2)  -- cell 120x48
   spr("sparkle", 130, 156, 1)
-  btn(168, 146, 112, 44, C.blue, "AUTO", C.white, 2)  -- hit 120x48
+  btn(168, 146, 112, 44, C.blue, "AUTO", C.white, 2)  -- cell 120x48
   spr("coin", 256, 154, 1 + math.floor(G.t * 6) % 4)
-  -- re-view how-to anytime (Lin 2026-12-31), top-left corner;
-  -- visual 44x40, hit 48x44, touches title card edge, no overlap
-  btn(6, 12, 44, 40, C.orange, "?", C.ink, 2)
+  -- re-view how-to anytime; visual 44x40 centred in 56x48 cell
+  btn(10, 12, 44, 40, C.orange, "?", C.ink, 2)
 end
 -- how-to in-app (Lin 2026-12-31): core page consent only;
 -- shown on first PLAY, AUTO goes straight in, ? re-views anytime
-local function draw_howto()
+function MOOD.draw_howto()
   draw_sky(); house_mushroom(90 + G.cam); tree_draw(560, true)
   stall_draw(700, player_stall_sprite(), nil, player_stall_sign(), G.stall)
   cream_card(35, 40, 250, 112, C.orange)
@@ -2740,13 +4088,13 @@ end
 -- board summary: aged paper on wood, ink text, ribbon + wax
 -- seal, quill strokes. Bitmap font has no cursive; ink-brown
 -- text + per-line offsets carry the handwriting feel.
-local function draw_plan()
+function MOOD.draw_plan()
   host.rect(0, 0, W, H, 0x4A3220)  -- dark wood table
   for x = 0, 320, 64 do host.rect(x, 0, 3, H, 0x3A2818) end
-  MOOD.paper(36, 10, 248, 146, false)
+  MOOD.paper(36, 10, 248, 154, false)
   for i = 0, 10 do  -- torn/burnt edge bites
     host.circle(44 + i * 23, 11 + (i % 3), 3, 0x4A3220)
-    host.circle(44 + i * 23, 154 - (i % 2), 3, 0x4A3220)
+    host.circle(44 + i * 23, 162 - (i % 2), 3, 0x4A3220)
   end
   host.rect(38, 12, 244, 4, 0x8A5A3B)  -- burnt top edge
   -- ribbon + wax seal, clear of title/goals
@@ -2760,7 +4108,8 @@ local function draw_plan()
   host.line(52, 42, 48, 50, 0x5A3A28)
   text_c(150, 24, "TODAY'S PLAN", 0x4A3220, 2)
   local plan = G.plan or {}
-  text_c(150, 50, plan.headline or "EASY DAY!", 0x8A2020, 1)
+  local hl = plan.headline or "EASY DAY!"
+  text_bold_c(150, 48, hl, 0x8A2020, #hl <= 18 and 2 or 1)
   for i, g in ipairs(plan.goals or {}) do
     if i > 3 then break end
     local y = 70 + (i - 1) * 17
@@ -2768,13 +4117,33 @@ local function draw_plan()
     host.rect(57 + off, y, 9, 9, 0xC8B090)  -- empty ink box
     host.rect(58 + off, y + 1, 7, 7, 0xF3E2BC)
     host.text(74 + off, y, g, 0x4A3220, 1)
+    host.text(75 + off, y, g, 0x4A3220, 1)  -- bold strike
   end
-  text_c(160, 124, "TREAT BUDGET " .. (plan.spend_cap or 0),
-    0x8A2020, 1)
-  text_c(160, 140, plan.source == "muse"
-    and "FROM YOUR MUSE" or "LOCAL PLAN - MUSE QUIET", C.muted, 1)
-  btn(24, 166, 148, 48, C.mintD, "APPROVE", C.white, 2) -- hit 156x52 primary
-  btn(188, 174, 96, 40, 0x8A5A3B, "SKIP", 0xF3E2BC, 1) -- hit 104x44 secondary
+  local bp = plan.build_proposal
+  if bp then
+    text_bold_c(160, 116, "BUILD " .. MOOD.npc_name(bp.resident)
+      .. " A " .. string.upper(bp.house) .. " HOUSE?", 0x8A2020, 1)
+    text_bold_c(160, 130, (bp.reclaim == 1 and "RECLAIM+BUILD " or "BUILD ")
+      .. bp.cost .. " COINS - DONE TOMORROW", C.ink2, 1)
+  else
+    text_c(160, 118, "TREATS " .. (plan.spend_cap or 0)
+      .. (plan.gift_goal and (" GIFT " .. plan.gift_goal) or ""),
+      0x8A2020, 2)
+  end
+  -- footer split two short lines: source + trend/weather.
+  -- One line clipped left ("ROM YOUR MUSE", Expert 0.19.1).
+  G.plan_footer = (plan.source == "muse" and "FROM YOUR MUSE"
+    or "LOCAL PLAN")
+  text_bold_c(160, 140, MOOD.morning_line(), 0x4A3220, 1)
+  text_bold_c(160, 152, G.plan_footer, 0x8A2020, 1)
+  if bp then  -- 3 large targets, AUTO never big-spends unasked
+    btn(12, 168, 92, 44, C.mintD, "APPROVE", C.white, 1)
+    btn(114, 168, 92, 44, 0x8A5A3B, "NOT TODAY", 0xF3E2BC, 1)
+    btn(216, 168, 92, 44, C.blue, "SAVE INSTEAD", C.white, 1)
+  else
+    btn(24, 168, 148, 48, C.mintD, "APPROVE", C.white, 2) -- cell 156x52 primary
+    btn(188, 172, 96, 40, 0x8A5A3B, "SKIP", 0xF3E2BC, 1) -- cell 104x48
+  end
 end
 -- AUTO plan progress: goals/schedule with ink checkmarks.
 -- Parchment panel (Lin art direction): aged paper, torn/burnt
@@ -2782,7 +4151,7 @@ end
 -- text is a fixed bitmap font (no cursive), so handwriting feel
 -- = ink-brown text, per-line offsets, quill strokes; labelled
 -- honestly in README, true handwriting font is not on device.
-local function plan_checks()
+function MOOD.plan_checks()
   local plan, goals, sched = G.plan or {}, {}, {}
   local ripe = 0
   for _, pl in ipairs(G.plots) do
@@ -2790,10 +4159,18 @@ local function plan_checks()
   end
   for _, g in ipairs(plan.goals or {}) do
     local done = false
-    if string.find(g, "RIPE") then done = ripe == 0
-    elseif string.find(g, "ORDER") then done = orders_done_n() > 0
+    local qty = tonumber(string.match(g, "(%d+)")) or 1
+    local st = G.plan_stats
+    if string.find(g, "RIPE") or string.find(g, "PICK") then
+      done = st ~= nil and (st.picked or 0) >= qty
+    elseif string.find(g, "ORDER") then
+      local n = tonumber(string.match(g, "(%d+)X")) or 1
+      done = st ~= nil and orders_done_n() - (st.orders0 or 0) >= 1
+        and n >= 1 and orders_done_n() > (st.orders0 or 0)
     elseif string.find(g, "SELL") then
-      done = G.plan_stats ~= nil and G.plan_stats.sold > 0
+      done = st ~= nil and st.sold >= qty
+    elseif string.find(g, "GIFT") then
+      done = st ~= nil and G.gift_n - (st.gift0 or 0) >= 1
     elseif string.find(g, "WATER") then
       done = true
       for _, pl in ipairs(G.plots) do
@@ -2809,7 +4186,7 @@ local function plan_checks()
   end
   return goals, sched
 end
-local function ink_check(x, y, done, now)
+function MOOD.ink_check(x, y, done, now)
   if done then  -- hand-drawn tick: two ink strokes
     host.line(x, y + 4, x + 4, y + 8, 0x3A6B35)
     host.line(x + 4, y + 8, x + 11, y - 2, 0x3A6B35)
@@ -2821,7 +4198,7 @@ local function ink_check(x, y, done, now)
     host.rect(x + 2, y + 1, 7, 7, 0xF3E2BC)
   end
 end
-local function draw_planview()
+function MOOD.draw_planview()
   host.rect(0, 0, W, H, 0x4A3220)  -- dark wood table
   -- parchment: aged paper, burnt/torn irregular edges
   host.rect(24, 14, 272, 182, 0x6B4423)
@@ -2844,12 +4221,12 @@ local function draw_planview()
   host.line(44, 48, 40, 56, 0x5A3A28)
   text_c(160, 30, "TODAY'S PLAN", 0x4A3220, 2)
   local plan = G.plan or {}
-  local goals, sched = plan_checks()
+  local goals, sched = MOOD.plan_checks()
   G.planview_goals, G.planview_sched = goals, sched  -- sim/QA
   local y = 58
   for i, g in ipairs(goals) do
     local off = (i % 2) * 3 - 1  -- handwritten line offsets
-    ink_check(48 + off, y, g.done, false)
+    MOOD.ink_check(48 + off, y, g.done, false)
     host.text(66 + off, y, g.text, 0x4A3220, 1)
     y = y + 17
   end
@@ -2874,13 +4251,13 @@ local function draw_planview()
     local row = math.floor((i - 1) / 2)
     local x = 48 + col * 128 + (row % 2) * 2
     local yy = y + row * 16
-    ink_check(x, yy, e.done, e.now)
+    MOOD.ink_check(x, yy, e.done, e.now)
     host.text(x + 16, yy, e.text, e.now and 0x8A2020 or 0x4A3220, 1)
   end
-  btn(100, 202, 120, 34, 0x8A5A3B, "CLOSE", 0xF3E2BC, 2) -- hit 128x44
+  btn(100, 196, 120, 40, 0x8A5A3B, "CLOSE", 0xF3E2BC, 2) -- cell 128x48
 end
 -- summary card: only from home message board bubble
-local function draw_report()
+function MOOD.draw_report()
   host.rect(0, 0, W, H, 0x4A3220)  -- wood board
   for x = 0, 320, 64 do host.rect(x, 0, 3, H, 0x3A2818) end
   MOOD.paper(36, 8, 248, 176, true)
@@ -2888,38 +4265,152 @@ local function draw_report()
   local r = G.report or {}
   text_c(160, 40, G.report and (r.line or "")
     or "NO NOTE YET - RUN AUTO", C.muted, 1)
-  text_c(160, 56, "EARNED +" .. (r.earned or 0)
-    .. "  SOLD " .. (r.sold or 0)
-    .. "  ORDERS " .. (r.orders or 0), C.ink, 1)
-  text_c(160, 70, "DROPS " .. (r.drops or 0)
-    .. "  BREAKS " .. (r.breaks or 0)
-    .. "  OOPS " .. (r.mistakes or 0), C.ink, 1)
-  text_c(160, 84, "TREATS -" .. (r.spend or 0) .. "  "
-    .. string.sub(r.spend_log or "", 1, 24), C.ink, 1)
-  text_c(160, 98, G.request
+  G.board_text_scale = 2
+  text_c(160, 54, "EARNED +" .. (r.earned or 0), C.ink, 2)
+  text_c(160, 72, "SOLD " .. (r.sold or 0)
+    .. " ORDERS " .. (r.orders or 0), C.ink, 1)
+  text_c(160, 84, "DROPS " .. (r.drops or 0)
+    .. " BREAKS " .. (r.breaks or 0)
+    .. " OOPS " .. (r.mistakes or 0), C.ink, 1)
+  text_c(160, 96, "TREATS -" .. (r.spend or 0) .. " "
+    .. string.sub(r.spend_log or "", 1, 20), C.ink, 1)
+  text_c(160, 108, G.request
     and ("REQUEST: " .. ITEMS[G.request.item].name .. " "
       .. G.request.price .. " TODAY")
     or (r.extra or 0) > 0
     and ("MANUAL EST +" .. r.extra .. " MORE")
     or "MANUAL EST: SAME", C.ink, 1)
-  host.line(64, 112, 256, 111, 0xC8B090)  -- ink rule, paper filled
-  text_c(160, 120, string.format("RATING %.1f  MOOD %d  COINS %d",
-    G.rating, math.floor(G.mood), G.coins), C.ink2, 1)
-  text_c(160, 136, perk_label(), C.muted, 1)
-  text_c(160, 154, "TOMORROW: YOUR MUSE PLANS IT", 0x4A3220, 1)
-  text_c(160, 168, "ASK IN CHAT TO CHANGE AUTO", C.muted, 1)
-  btn(100, 190, 120, 44, C.mintD, "CLOSE", C.white, 2) -- hit 128x48
+  host.line(64, 118, 256, 117, 0xC8B090)  -- ink rule, paper filled
+  text_c(160, 124, "RATING " .. MOOD.rating_label()
+    .. " MOOD " .. math.floor(G.mood)
+    .. " COINS " .. G.coins, C.ink2, 1)
+  text_c(160, 138, perk_label(), C.muted, 1)
+  text_c(160, 154, MOOD.morning_line(), 0x4A3220, 1)
+  text_c(160, 168, G.lot_note ~= "" and G.lot_note
+    or MOOD.planning_hint(), C.muted, 1)
+  btn(100, 190, 120, 44, C.mintD, "CLOSE", C.white, 2) -- cell 128x48
 end
-local function draw_gift()
-  scene_bg(true); panel("GIFT DECOR")
-  text_c(160, 62, "FOR ANA - SHE DECORATES OUTSIDE", C.ink, 1)
+-- Snack cart (v0.18): drinks to take home (sell/cook/order)
+-- + 2 rotating market goods/day. AUTO treat drink stays the
+-- small consumed juice in buy_treat; this is manual shopping.
+MOOD.CART_DRINKS = {{id="juice", price=20}, {id="soda", price=18},
+                    {id="milk", price=24}}
+MOOD.MARKET_GOODS = {"apple","orange","lemon","melon","grape",
+                     "tomato","corn","eggplant"}
+function MOOD.cart_goods()
+  local day = day_number()
+  local a = MOOD.MARKET_GOODS[daily_pick(day, 401, #MOOD.MARKET_GOODS)]
+  local b = MOOD.MARKET_GOODS[daily_pick(day, 409, #MOOD.MARKET_GOODS)]
+  if b == a then
+    b = MOOD.MARKET_GOODS[daily_pick(day, 409, #MOOD.MARKET_GOODS)
+      % #MOOD.MARKET_GOODS + 1]
+  end
+  local function good(id)
+    return {id=id, price=math.floor(ITEMS[id].price * 0.6 + 0.5)}
+  end
+  return {good(a), good(b)}
+end
+function MOOD.buy_cart(id, price)
+  if G.coins < price then
+    toast("NOT ENOUGH COINS"); host.tone(300, 90); return false
+  end
+  G.coins = G.coins - price
+  add_inv(id, 2, 1)
+  G.mood = clamp(G.mood + 6, 0, 100)
+  MOOD.record_spend(ITEMS[id].name, price)
+  toast(ITEMS[id].name .. " -" .. price .. "  MOOD+6")
+  host.tone(880, 80); save(); MOOD.save_mood()
+  return true
+end
+function MOOD.draw_cart()
+  scene_bg(true); MOOD.panel("SNACK CART")
+  text_c(124, 66, "DRINKS + GOODS TODAY", C.ink, 1)
+  -- density: whole card is the cell (pitch 92 / 144, rows 80)
+  for i, d in ipairs(MOOD.CART_DRINKS) do
+    local c = MOOD.UI.cart_drinks[i]
+    cream_card(c.cx - 42, 78, 84, 76, 0xBCE8F7)
+    item_icon(d.id, nil, c.cx, 100, 10)
+    text_c(c.cx, 120, ITEMS[d.id].name, C.ink, 1)
+    btn(c.cx - 36, 130, 72, 22, C.blue, "BUY " .. d.price,
+      C.white, 1, G.coins < d.price)
+  end
+  for i, g in ipairs(MOOD.cart_goods()) do
+    local c = MOOD.UI.cart_goods[i]
+    cream_card(c.cx - 64, 164, 128, 64, 0xD8F0C8)
+    item_icon(g.id, nil, c.cx - 36, 196, 10)
+    host.text(c.cx - 12, 178, ITEMS[g.id].name, C.ink, 1)
+    btn(c.cx - 12, 194, 72, 24, C.mintD, "BUY " .. g.price,
+      C.white, 1, G.coins < g.price)
+  end
+end
+-- Build card (v0.18): house choices with ghost preview ->
+-- resident picker (twin rule) -> confirm 800 -> scaffold.
+function MOOD.draw_build()
+  scene_bg(true)
+  local b = G.build or {step="house", house="round", resident="ana"}
+  MOOD.panel(b.step == "house" and "BUILD: HOUSE"
+    or b.step == "resident" and "BUILD: RESIDENT" or "BUILD?")
+  local h = MOOD.lot_house(b.house)
+  if b.step == "resident" then
+    -- resident cards across (pitch 96) + BUILD on same screen:
+    -- resident/confirm merged, only BUILD is green confirm
+    text_c(124, 66, h.name .. " HOUSE - PICK RESIDENT", C.ink, 1)
+    for i, r in ipairs(MOOD.LOT_RESIDENTS) do
+      local c = MOOD.UI.build_residents[i]
+      cream_card(c.cx - 46, 92, 92, 96,
+        r == b.resident and 0xD8F0C8 or 0xF7C9C9)
+      draw_avatar(r, c.cx, 158, 56, "idle", false, 1)
+      MOOD.twin_mark(r, c.cx, 158, 56)
+      text_c(c.cx, 162, MOOD.npc_name(r), C.ink, 1)
+      text_c(c.cx, 176, string.upper(MOOD.friend_tier(r)), C.muted, 1)
+    end
+    btn(88, 196, 144, 40, C.mintD,
+      "BUILD 800 - " .. MOOD.npc_name(b.resident), C.white, 1,
+      G.coins < MOOD.BUILD_COST)
+    return
+  end
+  -- ghost preview left: house sprite on dirt, dashed outline
+  host.rect(28, 182, 140, 12, 0xC8A878)
+  host.rect(28, 182, 140, 3, 0xA8845C)
+  if h.id == "round" then spr("house_round", 98 - 40, 75)
+  elseif h.id == "wide" then spr("house_wide", 98 - 61, 101)
+  elseif h.id == "aframe" then spr("house_aframe", 98 - 44, 69)
+  else spr("house_mushroom", 98 - 59, 70, 1) end
+  for i = 0, 6 do
+    host.rect(30 + i * 20, 70, 11, 3, 0x8A2020)
+    host.rect(30 + i * 20, 196, 11, 3, 0x8A2020)
+  end
+  text_c(98, 204, "GHOST PREVIEW", 0x8A2020, 1)
+  if b.step == "house" then
+    text_c(248, 82, "PICK A HOUSE", C.ink, 1)
+    for i, hh in ipairs(MOOD.LOT_HOUSES) do
+      local c = MOOD.UI.build_houses[i]
+      btn(c.cx - 30, c.cy - 24, 60, 48,
+        hh.id == b.house and C.mintD or C.blue, hh.name, C.white, 1)
+    end
+  else
+    draw_avatar(b.resident, 232, 104, 44, "wave", true, 1)
+    MOOD.twin_mark(b.resident, 232, 104, 44)
+    text_c(232, 110, MOOD.npc_name(b.resident) .. " - "
+      .. h.name, C.ink, 1)
+    local c = MOOD.UI.build_go
+    btn(c.cx - 58, c.cy - 22, 116, 44, C.mintD, "BUILD 800",
+      C.white, 1, G.coins < MOOD.BUILD_COST)
+    c = MOOD.UI.build_change
+    btn(c.cx - 58, c.cy - 22, 116, 44, 0x8A5A3B, "CHANGE",
+      0xF3E2BC, 1)
+  end
+end
+function MOOD.draw_gift()
+  scene_bg(true); MOOD.panel("GIFT DECOR")
+  text_c(124, 66, "FOR ANA - SHE DECORATES", C.ink, 1)
   for i, g in ipairs(MOOD.gifts) do
-    local x = 28 + (i - 1) * 92
-    cream_card(x, 82, 84, 104, i == 2 and 0xF7C9C9 or 0xBCE8F7)
-    spr("decor", x + 10, 88, g.frame)
-    text_c(x + 42, 142, g.name, C.ink, 1)
-    btn(x + 6, 158, 72, 40, C.pink, "GIFT " .. g.price,
-      C.white, 1, G.coins < g.price)  -- hit 76x44
+    local c = MOOD.UI.gift_buys[i]
+    cream_card(c.cx - 42, 82, 84, 104, i == 2 and 0xF7C9C9 or 0xBCE8F7)
+    spr("decor", c.cx - 32, 88, g.frame)
+    text_c(c.cx, 142, g.name, C.ink, 1)
+    btn(c.cx - 36, 158, 72, 40, C.pink, "GIFT " .. g.price,
+      C.white, 1, G.coins < g.price)  -- cell 76x48
   end
   pill(52, 202, 216, "MOOD +8 - ANA LOVES IT", C.ink)
 end
@@ -2947,24 +4438,29 @@ local function draw_world()
   farm_draw()
   house_wide(X_FARM + 485)
   if visible(665, 44) then spr("decor", sx(665) - 32, 158, 4) end
+  MOOD.banana_tree_draw()
   tree_draw(X_TREE, G.tree_t <= 0)
   if visible(915, 30) then spr("decor", sx(915) - 32, 160, 3) end
   local selling = G.cust and G.cust.state == "wait"
     and math.abs(G.px - X_STALL) < 90
   G.seller_open = selling and true or false
+  G.signs_shown = 0
   stall_draw(X_STALL, player_stall_sprite(),
     selling and "player" or nil, player_stall_sign(), G.stall)
   -- NPC sellers appear only when player is there to ask/open
   stall_draw(X_SEED, "stall_purple",
     (math.abs(G.px - X_SEED) < 56
       and not (G.request and G.request.state == "ask"))
-      and "ana" or nil, "SEEDS", SEED_GOODS)
+      and "ana" or nil,
+    (math.abs(G.px - X_SEED) < 110 and math.abs(G.px - X_SEED) <= math.abs(G.px - X_DECOR)) and "SEEDS" or "", SEED_GOODS)
   stall_draw(X_DECOR, "stall_green",
-    math.abs(G.px - X_DECOR) < 56 and "girl" or nil, "DECOR", decor_goods())
+    math.abs(G.px - X_DECOR) < 56 and "girl" or nil,
+    (math.abs(G.px - X_DECOR) < 110 and math.abs(G.px - X_DECOR) < math.abs(G.px - X_SEED)) and "DECOR" or "", decor_goods())
   if visible(X_SNACK, 56) then  -- drinks/snack cart, pixel prop
     local x = sx(X_SNACK)
     if math.abs(G.px - X_SNACK) < 34 then
       draw_avatar("mapupu", x, 176, 44, "idle", false, 1)
+      MOOD.twin_mark("mapupu", x, 176, 44)
     end
     for i = 0, 5 do
       host.rect(x - 42 + i * 14, 128, 14, 10,
@@ -2980,7 +4476,7 @@ local function draw_world()
     host.line(x - 22, 154, x - 16, 144, C.red)
     host.circle(x + 22, 166, 10, 0xF7A84E)
     host.circle(x + 18, 162, 3, 0xC98A5A); host.circle(x + 26, 170, 3, 0xC98A5A)
-    pill(x - 40, 182, 80, "SNACKS", C.ink) -- cart front, clear of bubbles
+    if math.abs(G.px - X_SNACK) < 110 then pill(x - 40, 182, 80, "SNACKS", C.ink) end
   end
   house_round(X_VHOUSE)
   if G.gift_frame > 0 and visible(X_VHOUSE, 60) then
@@ -2999,22 +4495,26 @@ local function draw_world()
   camphor_draw(1543)
   if visible(1527, 30) then spr("decor", sx(1527) - 32, 160, 3) end
   lake_draw()
+  MOOD.lot_draw()
   bunny_draw()
   if G.cust and visible(G.cust.x, 60) then
     local x = sx(G.cust.x)
     draw_avatar(G.cust.who, x, 214, 64,
       G.cust.state == "walk" and "walk" or "idle", true, 1)
+    MOOD.twin_mark(G.cust.who, x, 214, 64)
     if G.cust.state == "wait" then
       local bob = math.sin(G.t * 3) * 2
-      rrect(x - 78, 88 + bob, 156, 38, 12, C.ink)
-      rrect(x - 76, 90 + bob, 152, 34, 10, C.cream)
-      capsule(x - 72, 84 + bob, 62, 14, C.pink)
-      text_c(x - 41, 88 + bob, PERS[G.cust.pers], C.white, 1)
-      text_c(x, 102 + bob, "IS THIS AVAILABLE?", C.ink, 1)
-      host.circle(x + 34, 130 + bob, 5, C.cream)
-      host.circle(x + 42, 138 + bob, 3, C.cream)
-      host.circle(x + 62, 94 + bob, 11, 0xFFF3C4)
-      text_c(x + 62, 88 + bob, PERS_ICON[G.cust.pers], C.red, 2)
+      local bx = clamp(x, 84, 236)  -- never clips / covers signs
+      G.cust_bubble_y = 72
+      rrect(bx - 80, 70 + bob, 160, 40, 12, C.ink)
+      rrect(bx - 78, 72 + bob, 156, 36, 10, C.cream)
+      capsule(bx - 74, 66 + bob, 62, 14, C.pink)
+      text_bold_c(bx - 43, 70 + bob, PERS[G.cust.pers], C.white, 1)
+      text_bold_c(bx, 88 + bob, "IS THIS AVAILABLE?", C.ink, 1)
+      host.circle(bx + 34, 114 + bob, 5, C.cream)
+      host.circle(bx + 42, 122 + bob, 3, C.cream)
+      host.circle(bx + 64, 78 + bob, 11, 0xFFF3C4)
+      text_c(bx + 64, 72 + bob, PERS_ICON[G.cust.pers], C.red, 2)
     end
   end
   local bob = G.moving and math.abs(math.sin(G.t * 9)) * 3 or 0
@@ -3059,6 +4559,13 @@ local function draw_world()
     nil, p_t)
   end
   G.player_act = p_act  -- sim/QA visibility
+  if not G.seller_open then  -- hero marker: gold triangle, no pill
+    G.hero_marker = true
+    local mx, my = sx(G.px), p_feet - 82 + math.sin(G.t * 4) * 2
+    host.rect(mx - 8, my, 16, 5, 0xFFD93A)
+    host.rect(mx - 5, my + 5, 10, 5, 0xFFD93A)
+    host.rect(mx - 2, my + 10, 5, 5, 0xB07A2A)
+  end
   -- auto-equipped tool prop in hand (no inventory management)
   local px = sx(G.px)
   if G.tool_fx.t > 0 and G.tool_fx.kind == "water" and act_ok("water")
@@ -3124,11 +4631,12 @@ local function draw_world()
   end
   if G.fish_phase == "struggle" or G.last_fish_t > 0 then
     local px = sx(G.px)
-    local col = G.last_fish_t > 0 and G.last_fish.col or 0x5E6E7E
-    host.circle(px + 46, 150, 15, C.cream)
-    host.circle(px + 46, 150, 9, col)
-    host.rect(px + 52, 144, 10, 12, col)
-    host.circle(px + 42, 148, 2, C.black)
+    host.circle(px + 46, 150, 17, C.cream)
+    if G.last_fish_t > 0 and G.last_fish then
+      item_icon("fish", nil, px + 46, 150, 8, G.last_fish.name)
+    else
+      item_icon("fish", nil, px + 46, 150, 8, "CATFISH")
+    end
     if G.fish_phase == "struggle" then
       pill(px + 18, 118, 56, "TAP!", C.red)
     else
@@ -3157,27 +4665,22 @@ local function draw_world()
     draw_avatar(G.request.who, rx, 200, 56,
       MOOD.request_has() and "wave" or "idle",
       G.px < G.request.x, 1)
-    if MOOD.is_twin(G.request.who) then
-      -- twin distinction: teal bow + scarf, same character
-      host.circle(rx + 12, 146, 6, 0x2EB8A8)
-      host.circle(rx + 20, 142, 5, 0x2EB8A8)
-      host.rect(rx - 14, 162, 28, 6, 0x2EB8A8)
-    end
+    MOOD.twin_mark(G.request.who, rx, 200, 56)
     if not (G.bubble and G.bubble.act == "request") then
       item_icon(G.request.item, G.request.grade, rx + 26, 132, 8)
     end
     if G.bubble and G.bubble.act == "request"
         and G.request.state == "waiting" then
-      local cx = clamp(rx, 92, 228)
+      local cx = clamp(rx, 84, 236)
       local bob = math.sin(G.t * 3) * 2
-      rrect(cx - 78, 88 + bob, 156, 38, 12, C.ink)
-      rrect(cx - 76, 90 + bob, 152, 34, 10, C.cream)
-      capsule(cx - 72, 84 + bob, 62, 14, C.pink)
-      text_c(cx - 41, 88 + bob,
+      rrect(cx - 80, 70 + bob, 160, 40, 12, C.ink)
+      rrect(cx - 78, 72 + bob, 156, 36, 10, C.cream)
+      capsule(cx - 74, 66 + bob, 62, 14, C.pink)
+      text_bold_c(cx - 43, 70 + bob,
         MOOD.npc_name(G.request.who), C.white, 1)
-      text_c(cx, 102 + bob, G.bubble.label, C.ink, 1)
-      host.circle(cx + 34, 130 + bob, 5, C.cream)
-      host.circle(cx + 42, 138 + bob, 3, C.cream)
+      text_bold_c(cx, 88 + bob, G.bubble.label, C.ink, 1)
+      host.circle(cx + 34, 114 + bob, 5, C.cream)
+      host.circle(cx + 42, 122 + bob, 3, C.cream)
     elseif not G.bubble then
       pill(rx - 34, 104, 68,
         ITEMS[G.request.item].name .. " " .. G.request.price,
@@ -3190,8 +4693,8 @@ local function draw_world()
     if b.wide then
       -- hit rect centred on the visible customer dialogue bubble
       b.x, b.y, b.w, b.h = clamp(sx(G.cust and G.cust.x
-        or (G.request and G.request.x) or G.px), 92, 228),
-        107, 184, 68
+        or (G.request and G.request.x) or G.px), 84, 236),
+        91, 184, 68
     elseif b.label2 then
       thought_bubble(68, 64, b.label, b.act)
       thought_bubble(252, 64, b.label2, b.act2)
@@ -3212,57 +4715,62 @@ local function draw_haggle()
   local slot = G.stall[G.cust.slot]
   -- customer big on the left, personality pill + thought icon
   pill(6, 10, 88, PERS[G.cust.pers], C.white, C.pink)
-  capsule(18, 202, 68, 9, C.grassD)
+  capsule(6, 202, 60, 9, C.grassD)
   local hop = G.hag.flash > 0 and math.abs(math.sin(G.t * 10)) * 4 or 0
-  draw_avatar(G.cust.who, 52, 206 - hop, 108,
+  draw_avatar(G.cust.who, 36, 206 - hop, 96,
     G.hag.flash > 0 and "idle" or "talk", true, 1)
-  host.circle(84, 58, 14, C.cream); host.circle(74, 72, 6, C.cream)
-  host.circle(70, 82, 4, C.cream)
-  text_c(84, 51, PERS_ICON[G.cust.pers], C.red, 2)
+  host.circle(62, 58, 13, C.cream); host.circle(52, 72, 6, C.cream)
+  host.circle(48, 82, 4, C.cream)
+  text_c(62, 51, PERS_ICON[G.cust.pers], C.red, 2)
   if G.hag.flash > 0 then
     local rise = (0.9 - G.hag.flash) * 18
-    pill(10, 120 - rise, 84, G.hag.msg, C.red)
+    pill(2, 104 - rise, 68, G.hag.msg, C.red)
   end
   -- item card at customer's feet
-  cream_card(6, 208, 88, 28, nil)
-  item_icon(slot.id, slot.grade, 24, 222, 8)
-  host.text(42, 218, ITEMS[slot.id].name, C.ink, 1)
+  cream_card(2, 208, 68, 28, nil)
+  item_icon(slot.id, slot.grade, 16, 222, 8, slot.sp)
+  host.text(30, 218, ITEMS[slot.id].name, C.ink, 1)
   -- willingness card with hearts + glossy meter
   cream_card(100, 10, 212, 54, 0xF7C9C9)
-  host.text(112, 18, "WILLINGNESS", C.ink, 1)
-  hearts_row(244, 14, math.ceil(clamp(G.hag.will, 0, 100) / 34))
+  host.text(112, 16, "WILLINGNESS", C.ink, 2)
+  host.text(113, 16, "WILLINGNESS", C.ink, 2)
   glossy_bar(112, 38, 188, 16, clamp(G.hag.will_disp, 0, 100) / 100, 0xF76A8A)
   -- price card: item, coin, base -> current
   cream_card(100, 70, 212, 44, 0xFFF3D8)
-  item_icon(slot.id, slot.grade, 122, 92, 8)
+  item_icon(slot.id, slot.grade, 122, 92, 8, slot.sp)
   spr("coin", 142, 81, 1 + math.floor(G.t * 6) % 4)
-  host.text(262, 74, "MOVES " .. (4 - G.hag.moves), C.muted, 1)
-  host.text(168, 84, tostring(G.hag.base) .. " -> " .. tostring(G.hag.price),
+  host.text(224, 72, "MOVES " .. (4 - G.hag.moves), C.ink2, 2)
+  host.text(168, 90, tostring(G.hag.base) .. " -> " .. tostring(G.hag.price),
             G.hag.price >= G.hag.base and C.mintD or C.red, 2)
-  -- four action cards with icons
+  -- four action cards, pitch 64 (density), visual 52x72 centred
   for i = 1, 4 do
-    local x = 100 + (i - 1) * 54
+    local c = MOOD.UI.haggle[i]
+    local x = c.cx - 26
     local p = G.press
-    local down = p and p.x >= x and p.x < x + 50 and p.y >= 122 and p.y < 194
+    local down = p and MOOD.cell_hit(c, p.x, p.y)
     local dy = down and 3 or 0
-    cream_card(x, 122 + dy, 50, 72 - dy, HAG_COL[i])
-    if i == 1 then spr("icons", x + 12, 140 + dy, 6)
-    elseif i == 2 then spr("sparkle", x + 16, 144 + dy, 3)
-    elseif i == 3 then text_c(x + 25, 138 + dy, "!", C.red, 4)
-    else spr("coin", x + 14, 142 + dy, 1 + math.floor(G.t * 6) % 4) end
-    text_c(x + 25, 168 + dy, HAG_BTNS[i], C.ink, 1)
-    text_c(x + 25, 180 + dy, HAG_SUB[i], HAG_COL[i], 1)
+    cream_card(c.cx - 28, 116 + dy, 56, 72 - dy, HAG_COL[i])
+    if i == 1 then spr("icons", c.cx - 13, 134 + dy, 6)
+    elseif i == 2 then spr("sparkle", c.cx - 9, 138 + dy, 3)
+    elseif i == 3 then text_c(c.cx, 132 + dy, "!", C.red, 4)
+    else spr("coin", c.cx - 11, 136 + dy, 1 + math.floor(G.t * 6) % 4) end
+    text_bold_c(c.cx, 160 + dy, HAG_BTNS[i], C.ink, 1)
+    text_bold_c(c.cx, 174 + dy, HAG_SUB[i], 0x4A3220, 1)
+    G.haggle_label_w = #HAG_BTNS[i] * 6  -- <=48 in 56 card
   end
-  btn(100, 200, 212, 38, C.mintD, "SETTLE " .. G.hag.price, C.white, 2)  -- hit 220x42
+  rrect(100, 188, 192, 52, 12, C.ink)  -- primary outline
+  btn(104, 192, 184, 44, C.orange, "SETTLE " .. G.hag.price,
+    C.white, 2)  -- cell 192x52 primary, not grass-green
+  G.settle_visual = "orange-outline"
 end
 
 -- ---------- make change: rich scene (change_minigame mock) ----------
 local COIN_VALS = {50, 20, 10, 5, 1}
-local function coin_pos(i)  -- 50/20/10 top row, 5/1 bottom row
-  if i <= 3 then return 176 + (i - 1) * 52, 156 end
-  return 202 + (i - 4) * 52, 206
+function MOOD.coin_pos(i)  -- density pitch 72: 50/20 top, 1/5/10 bottom
+  local c = MOOD.UI.coins[i]
+  return c.cx, c.cy
 end
-local function coin_draw(x, y, r, v, pressed)
+function MOOD.coin_draw(x, y, r, v, pressed)
   host.circle(x, y + 3, r, 0xB07A2A)
   host.circle(x, y, r, pressed and 0xFFE9A8 or C.gold)
   host.circle(x, y, r - 5, 0xF7C96B)
@@ -3280,17 +4788,15 @@ local function draw_change()
   spr(player_stall_sprite(), 6, 82)
   if slot.id then
     host.circle(24, 171, 17, 0xFFF3D8)
-    item_icon(slot.id, slot.grade, 24, 171, 8)
+    item_icon(slot.id, slot.grade, 24, 171, 8, slot.sp)
     rrect(6, 190, 36, 18, 8, C.cream)
     text_c(24, 192, tostring(ch.price), C.ink, 2)
   end
   pill(24, 52, 68, player_stall_sign(), C.ink)
-  -- customer big, bobbing; waves on thank-you
-  capsule(104, 208, 54, 9, C.grassD)
+  -- customer drawn after tray (density tray is wider/higher)
+  capsule(80, 208, 54, 9, C.grassD)
   local bob = ch.phase == "done" and math.abs(math.sin(G.t * 9)) * 6
     or math.sin(G.t * 3) * 2
-  draw_avatar(G.cust.who, 128, 212 - bob, 84,
-              ch.phase == "done" and "wave" or "talk", true, 1)
   -- dialogue card: price / paid / change due
   cream_card(142, 10, 170, 58, 0xF7C9C9)
   capsule(150, 4, 74, 14, C.pink)
@@ -3301,7 +4807,7 @@ local function draw_change()
   else
     host.text(152, 24, "PRICE " .. ch.price .. "  PAID " .. ch.pay, C.ink, 1)
     host.text(152, 38, "CHANGE " .. ch.due, C.blueD, 2)
-    host.text(256, 42, "GIVEN " .. ch.given, C.mintD, 1)
+    host.text(244, 38, "LEFT " .. (ch.due - ch.given), C.red, 2)
   end
   host.circle(150, 74, 6, C.cream); host.circle(146, 84, 4, C.cream)
   if ch.phase == "done" then
@@ -3309,6 +4815,7 @@ local function draw_change()
     text_c(227, 100, "SELLER RATING", C.ink, 1)
     star_row(227, 130, ch.stars, 5)
     pill(177, 164, 100, "TAP TO FINISH", C.ink)
+    draw_avatar(G.cust.who, 104, 212 - bob, 72, "wave", true, 1)
   else
     -- patience hearts + glossy timer
     hearts_row(144, 76, math.ceil(clamp(ch.t / 20, 0, 1) * 3))
@@ -3316,35 +4823,39 @@ local function draw_change()
                ch.t > 6 and C.mint or C.red, 0xF7C9C9)
     -- given coins pile
     for i, v in ipairs(ch.given_coins) do
-      coin_draw(160 + (i - 1) * 30, 112, 13, v, false)
+      MOOD.coin_draw(152 + (i - 1) * 30, 104, 13, v, false)
     end
     if #ch.given_coins == 0 then
-      host.text(172, 106, "TAP A COIN", C.ink, 1)
+      host.text(164, 98, "TAP A COIN", C.ink, 1)
     end
-    -- coin tray: two rows of big coins (Lin: small screen).
-    -- Centres >=48px apart, hit circles r=23 never overlap.
-    cream_card(140, 126, 174, 110, 0xFFE9A8)
+    if ch.reject_t and ch.reject_t > 0 then
+      rrect(177, 94, 100, 16, 7, C.cream)
+      text_c(227, 98, "TOO MUCH!", C.red, 1)
+    end
+    -- coin tray: density pitch 72, hit cell 56x56, visual d44
+    cream_card(112, 112, 204, 124, 0xFFE9A8)
     for i, v in ipairs(COIN_VALS) do
-      local cx, cy = coin_pos(i)
+      local cx, cy = MOOD.coin_pos(i)
       local p = G.press
-      local pressed = p and (p.x - cx)^2 + (p.y - cy)^2 < 23^2
-      coin_draw(cx, cy + (pressed and 3 or 0), pressed and 21 or 22, v, pressed)
+      local pressed = p and MOOD.cell_hit(MOOD.UI.coins[i], p.x, p.y)
+      MOOD.coin_draw(cx, cy + (pressed and 3 or 0), pressed and 21 or 22, v, pressed)
     end
+    draw_avatar(G.cust.who, 104, 212 - bob, 72, "talk", true, 1)
     -- flying coin to the customer
     if ch.fly then
       local k = clamp(ch.fly.t / 0.55, 0, 1)
       local idx = 1
       for i, v in ipairs(COIN_VALS) do if v == ch.fly.v then idx = i end end
-      local x0, y0 = coin_pos(idx)
-      local x = x0 + (128 - x0) * k
+      local x0, y0 = MOOD.coin_pos(idx)
+      local x = x0 + (104 - x0) * k
       local y = y0 - 52 * k - math.sin(k * math.pi) * 44
-      coin_draw(x, y, 16, ch.fly.v, true)
+      MOOD.coin_draw(x, y, 16, ch.fly.v, true)
     end
   end
 end
 
 -- ---------- cooking: rich scene (cooking_minigame mock) ----------
-local function big_pot(cx, top, lid_dy, steam)
+function MOOD.big_pot(cx, top, lid_dy, steam)
   if steam then
     for i = 0, 2 do
       local ph = (G.t * 0.7 + i / 3) % 1
@@ -3366,33 +4877,35 @@ local function big_pot(cx, top, lid_dy, steam)
   host.circle(cx, top + lid_dy - 2, 7, 0x5E6E7E)
   host.circle(cx - 2, top + lid_dy - 4, 2, C.white)
 end
-local SLOT_X = {112, 160, 208}
+local SLOT_X = {116, 164, 212}
 local function draw_cook()
   scene_bg()
   local ck = G.cook
-  pill(8, 8, 132, "COOK BY GUESSING", C.ink)
-  if ck.phase == "pick" then btn(246, 30, 66, 40, C.mintD, "DONE", C.white, 2) end  -- hit 74x46
+  pill(112, 8, 96, "COOK BY GUESS", C.ink)
+  if ck.phase == "pick" then
+    btn(244, 36, 56, 36, C.mintD, "BACK", C.white, 1)  -- cell 64x48
+  end
   -- player by the pot
-  capsule(12, 138, 54, 8, C.grassD)
+  capsule(6, 140, 48, 8, C.grassD)
   local cook_act, cook_t = "idle", nil
   if ck.phase == "throw" then
     cook_act, cook_t = "throw", math.min(ck.t, 0.8)
   elseif ck.phase == "timing" then cook_act = "stir"
   elseif ck.phase == "result" then cook_act = "cheer" end
-  draw_avatar("player", 38, 142, 82, cook_act, false, 1, nil, cook_t)
+  draw_avatar("player", 28, 142, 62, cook_act, false, 1, nil, cook_t)
   if ck.phase == "pick" or ck.phase == "throw" then
     -- ingredient slots over the pot with dotted arcs
     for i = 1, 3 do
       local x = SLOT_X[i]
-      host.circle(x, 60, 24, 0xD9C9A8)
-      host.circle(x, 57, 24, C.cream)
-      host.circle(x - 8, 48, 5, C.white)
+      host.circle(x, 51, 19, 0xD9C9A8)
+      host.circle(x, 48, 19, C.cream)
+      host.circle(x - 7, 40, 4, C.white)
       if ck.picked[i] and ck.phase == "pick" then
-        item_icon(ck.picked[i], nil, x, 57, 10)
+        item_icon(ck.picked[i], nil, x, 48, 10)
       elseif ck.phase == "pick" then
-        text_c(x, 50, "?", 0xB07A2A, 2)
+        text_c(x, 41, "?", 0xB07A2A, 2)
       end
-      if i < 3 then text_c(x + 24, 50, "+", C.ink, 2) end
+      if i < 3 then text_c(x + 24, 41, "+", C.ink, 2) end
     end
   end
   local shake = ck.phase == "timing" and math.sin(G.t * 30) * 1.5 or 0
@@ -3400,40 +4913,45 @@ local function draw_cook()
   if ck.phase == "throw" then lid = -math.abs(math.sin(ck.t * 9)) * 7
   elseif ck.phase == "timing" then lid = -math.abs(math.sin(G.t * 14)) * 5
   elseif ck.phase == "result" then lid = -10 end
-  big_pot(160 + shake, 88, lid, ck.phase ~= "pick")
+  MOOD.big_pot((ck.phase == "pick" and 148 or 160) + shake,
+    ck.phase == "pick" and 62 or 88,
+    lid, ck.phase ~= "pick")
   if ck.phase == "throw" then
     -- ingredients arc into the pot one by one
     for i, id in ipairs(ck.picked) do
       local k = clamp((ck.t - (i - 1) * 0.35) / 0.55, 0, 1)
       if k < 1 then
         local x = SLOT_X[i] + (160 - SLOT_X[i]) * k
-        local y = 57 + (96 - 57) * k - math.sin(k * math.pi) * 34
+        local y = 48 + (96 - 48) * k - math.sin(k * math.pi) * 34
         host.circle(x, y, 17, C.cream)
         item_icon(id, nil, x, y, 8)
       end
     end
     pill(112, 196, 96, "COOKING...", C.ink)
   elseif ck.phase == "pick" then
-    local n = 0
-    for _, id in ipairs(ITEM_ORDER) do
-      if inv_count(id) > 0 and id ~= "dubious" then
-        n = n + 1
-        local x = 52 + ((n - 1) % 5) * 54
-        local y = 149 + math.floor((n - 1) / 5) * 46
+    -- density: 4 ingredient chips/page at pitch 64 (was 10)
+    local items = MOOD.cook_items()
+    if #items > 4 then
+      btn(20, 34, 64, 32, C.blue, "MORE", C.white, 2)  -- cell 80x48
+    end
+    for n = 1, 4 do
+      local id = items[G.cook_page * 4 + n]
+      if id then
+        local c = MOOD.UI.cook_chips[n]
         local p = G.press
-        local down = p and p.x >= x - 24 and p.x < x + 24
-          and p.y >= y - 18 and p.y < y + 20
-        cream_card(x - 24, y - 18 + (down and 2 or 0), 48, 38, 0xFFF3D8)
-        item_icon(id, next_grade(id, false), x, y - 2, 8)
-        host.circle(x + 15, y + 11, 9, C.orange)
-        text_c(x + 15, y + 7, "x" .. inv_count(id), C.white, 1)
+        local down = p and MOOD.cell_hit(c, p.x, p.y)
+        cream_card(c.cx - 28, c.cy - 24 + (down and 2 or 0), 56, 48, 0xFFF3D8)
+        item_icon(id, next_grade(id, false), c.cx - 7, c.cy - 7, 8)
+        rrect(c.cx - 27, c.cy + 8, 54, 15, 6, C.cream)
+        text_bold_c(c.cx, c.cy + 11, ITEMS[id].name, C.ink, 1)
+        host.circle(c.cx + 21, c.cy - 16, 9, C.orange)
+        text_c(c.cx + 21, c.cy - 20, "x" .. inv_count(id), C.white, 1)
       end
     end
     if #ck.picked >= 2 then
-      btn(232, 84, 82, 42, C.red, "COOK!", C.white, 2)  -- hit 88x46
-      spr("icons", 238, 92, 7)
+      btn(232, 106, 80, 44, C.red, "COOK!", C.white, 2)  -- cell 88x52
     else
-      pill(226, 92, 86, "PICK 2-3", C.ink)
+      pill(232, 98, 80, "PICK 2-3", C.ink)
     end
   elseif ck.phase == "timing" then
     cream_card(52, 168, 216, 62, 0xF7C9C9)
@@ -3459,7 +4977,14 @@ local function draw_cook()
 end
 
 -- ---------- listing / seed panels ----------
-local function list_items()
+function MOOD.cook_items()
+  local t = {}
+  for _, id in ipairs(ITEM_ORDER) do
+    if inv_count(id) > 0 and id ~= "dubious" then t[#t + 1] = id end
+  end
+  return t
+end
+function MOOD.list_items()
   local t = {}
   for _, id in ipairs(ITEM_ORDER) do
     if inv_count(id) > 0 then t[#t + 1] = id end
@@ -3468,64 +4993,91 @@ local function list_items()
 end
 local function draw_list()
   scene_bg(true)
-  panel(player_stall_sign())
+  local list_items0 = MOOD.list_items()
+  MOOD.panel(#list_items0 > 3 and "STALL" or player_stall_sign())
   G.perk_shown = perk_label()  -- NEXT PERK off street, in panel
-  text_c(160, 60, perk_label(), C.muted, 1)
-  local items = list_items()
-  local pages = math.max(1, math.ceil(#items / 5))
-  if G.list_page >= pages then G.list_page = pages - 1 end
-  if pages > 1 then btn(140, 36, 72, 38, C.blue, "MORE", C.white, 1) end
-  for i = 1, 2 do
-    local x = 108 + (i - 1) * 104; local s = G.stall[i]
-    MOOD.paper(x - 46, 76, 92, 52, true)
-    if s.id then
-      host.circle(x - 24, 98, 19, 0xFFF3D8)
-      item_icon(s.id, s.grade, x - 24, 98, 10)
-      host.text(x + 2, 88, ITEMS[s.id].name, 0x4A3220, 1)
-      host.text(x + 2, 100, tostring(s.price), 0x4A3220, 2)
-      host.line(x + 2, 114, x + 34, 113, 0xB07A2A)
-      host.text(x + 2, 116, string.format("%.1fX", s.mul or 1), C.muted, 1)
-    else
-      text_c(x, 96, "+", 0xB07A2A, 3)
-      text_c(x, 114, "EMPTY", C.ink, 1)
+  if G.list_price and G.list_price > 0 then
+    -- price preset sheet: CHEAP/NORMAL/PREMIUM (no steppers)
+    local sl = G.stall[G.list_price]
+    text_c(124, 66, "PRICE " .. (sl.id and ITEMS[sl.id].name or ""),
+      C.ink, 1)
+    if sl.id then
+      item_icon(sl.id, sl.grade, 160, 104, 12, sl.sp)
+      text_c(160, 128, tostring(sl.price) .. "  "
+        .. string.format("%.1fX", sl.mul or 1), C.ink, 2)
     end
-    -- manual pricing: - / + steppers, 0.5x..2.0x suggested.
-    -- Higher price = fewer/slower customers (demand elasticity).
-    local mul = s.mul or 1
-    btn(x - 46, 132, 44, 40, C.red, "-", C.white, 2,
-        not s.id or mul <= 0.51)
-    btn(x + 2, 132, 44, 40, C.mintD, "+", C.white, 2,
-        not s.id or mul >= 1.99)
+    local tiers = {{"CHEAP 0.85X", 0.85, C.blue},
+                   {"NORMAL 1.0X", 1.0, C.mintD},
+                   {"PREMIUM 1.3X", 1.3, C.orange}}
+    for i, t in ipairs(tiers) do
+      local c = MOOD.UI.price_tiers[i]
+      local sel = sl.id and math.abs((sl.mul or 1) - t[2]) < 0.01
+      btn(c.cx - 44, c.cy - 24, 88, 48, sel and C.red or t[3],
+        sel and "REMOVE" or t[1], C.white, 1, not sl.id)
+    end
+    text_c(160, 212, "RED REMOVE = BACK TO BAG", C.red, 1)
+    return
   end
-  for j = 1, 5 do
-    local id = items[G.list_page * 5 + j]
+  local items = MOOD.list_items()
+  local pages = math.max(1, math.ceil(#items / 3))
+  if G.list_page >= pages then G.list_page = pages - 1 end
+  if pages > 1 then
+    btn(140, 36, 72, 36, C.blue, "MORE", C.white, 1)  -- cell 80x48
+  end
+  for i = 1, 2 do
+    local c = MOOD.UI.list_slots[i]
+    local x, sl = c.cx, G.stall[i]
+    MOOD.paper(x - 52, 82, 104, 56, true)
+    if sl.id then
+      host.circle(x - 28, 110, 19, 0xFFF3D8)
+      item_icon(sl.id, sl.grade, x - 28, 110, 10, sl.sp)
+      host.text(x - 4, 92, ITEMS[sl.id].name, 0x4A3220, 1)
+      host.text(x - 4, 106, tostring(sl.price), 0x4A3220, 2)
+      host.text(x - 4, 124, string.format("%.1fX TAP=PRICE",
+        sl.mul or 1), C.muted, 1)
+    else
+      text_c(x, 100, "+", 0xB07A2A, 3)
+      text_c(x, 122, "EMPTY", C.ink, 1)
+    end
+  end
+  text_bold_c(160, 144, perk_label(), 0x4A3220, 1)
+  text_bold_c(160, 157, "TAP ITEM TO LIST - TAP SLOT FOR PRICE",
+    0x4A3220, 1)
+  for j = 1, 3 do
+    local id = items[G.list_page * 3 + j]
     if id then
-      local x = 52 + (j - 1) * 54
-      local y = 198
-      MOOD.paper(x - 24, y - 18, 48, 38, true)
-      item_icon(id, next_grade(id, true), x, y - 4, 8)
-      host.circle(x + 15, y + 10, 9, C.orange)
-      text_c(x + 15, y + 6, "x" .. inv_count(id), C.white, 1)
+      local c = MOOD.UI.list_chips[j]
+      MOOD.paper(c.cx - 28, c.cy - 24, 56, 48, true)
+      item_icon(id, next_grade(id, true), c.cx - 7, c.cy - 7, 8)
+      rrect(c.cx - 27, c.cy + 8, 54, 15, 6, C.cream)
+      text_bold_c(c.cx, c.cy + 11, ITEMS[id].name, C.ink, 1)
+      host.circle(c.cx + 21, c.cy - 16, 9, C.orange)
+      text_c(c.cx + 21, c.cy - 20, "x" .. inv_count(id), C.white, 1)
     end
   end
 end
 local function draw_seeds()
   scene_bg(2)
-  panel("SEED STALL")
+  MOOD.panel("")
+  text_c(192, 48, "SEED STALL", C.ink, 1)
+  -- qty selector: one cell cycles x1/x4/x12 (density)
+  btn(36, 36, 104, 36, C.blue, "BUY X" .. (G.seed_qty or 1),
+    C.white, 1)  -- cell 112x48
   for i, id in ipairs(CROPS) do
-    local y = 100 + (i - 1) * 48
-    cream_card(40, y - 21, 240, 42, 0xD8F0C8)
-    spr(CROP_SPR[id], 48, y - 19, 3)
-    host.text(92, y - 12, ITEMS[id].name .. " SEED", C.ink, 1)
-    host.text(92, y + 2, "HAVE x" .. G.seeds[id] .. "  " ..
-      math.floor(CROP_INFO[id].stage_s * 2 / 60 + 0.5) .. "MIN", C.mintD, 1)
-    btn(212, y - 19, 66, 38, C.mintD,
-        "BUY " .. CROP_INFO[id].seed, C.white, 1,
-        G.coins < CROP_INFO[id].seed)  -- hit 72x44
+    local c = MOOD.UI.seed_cards[i]
+    local price = CROP_INFO[id].seed * (G.seed_qty or 1)
+    cream_card(c.cx - 62, c.cy - 32, 124, 64, 0xD8F0C8)
+    if id == "banana" then item_icon("banana", nil, c.cx - 40, c.cy - 8, 8)
+    else spr(CROP_SPR[id], c.cx - 58, c.cy - 25, 3) end
+    host.text(c.cx - 16, c.cy - 24, ITEMS[id].name
+      .. (id == "banana" and " SAPLING" or " SEED"), C.ink, 1)
+    host.text(c.cx - 16, c.cy - 10, "HAVE x" .. (G.seeds[id] or 0)
+      .. "  " .. math.floor(CROP_INFO[id].stage_s * 2 / 60 + 0.5)
+      .. "MIN", C.mintD, 1)
+    btn(c.cx - 16, c.cy + 4, 72, 24, C.mintD, "BUY " .. price,
+      C.white, 1, G.coins < price)
   end
-  text_c(160, 216, "CARROT FAST - PUMPKIN RICH", C.ink, 1)
 end
-
 local function draw_tool_icon(kind, tier, cx, cy)
   if kind == "can" then
     if tier >= 3 then
@@ -3556,8 +5108,8 @@ local function draw_tool_icon(kind, tier, cx, cy)
 end
 local function draw_tools()
   scene_bg(2)
-  panel("TOOL SHOP")
-  text_c(160, 62, "AUTO-EQUIP - NO BACKPACK", C.ink, 1)
+  MOOD.panel("TOOL SHOP")
+  text_c(124, 66, "AUTO-EQUIP - NO BACKPACK", C.ink, 1)
   -- watering can card
   cream_card(28, 76, 128, 116, 0xBCE8F7)
   draw_tool_icon("can", G.can_tier, 92, 112)
@@ -3565,9 +5117,9 @@ local function draw_tools()
   text_c(92, 150, "HOLDS " .. can_cap()
     .. (G.can_tier >= 3 and " +SPRAY" or ""), C.mintD, 1)
   if CAN_PRICE[G.can_tier] then
-    btn(48, 162, 88, 26, C.mintD,
+    btn(48, 160, 88, 32, C.mintD,
         CAN[G.can_tier + 1].name .. " " .. CAN_PRICE[G.can_tier],
-        C.white, 1, G.coins < CAN_PRICE[G.can_tier])
+        C.white, 1, G.coins < CAN_PRICE[G.can_tier])  -- cell 92x48
   else
     pill(56, 166, 72, "MAXED!", C.mintD)
   end
@@ -3578,9 +5130,9 @@ local function draw_tools()
   text_c(228, 150, "RARE+" .. G.rod_tier .. " FAST+" .. G.rod_tier,
          C.mintD, 1)
   if ROD_PRICE[G.rod_tier] then
-    btn(184, 162, 88, 26, C.mintD,
+    btn(184, 160, 88, 32, C.mintD,
         ROD[G.rod_tier + 1].name .. " " .. ROD_PRICE[G.rod_tier],
-        C.white, 1, G.coins < ROD_PRICE[G.rod_tier])
+        C.white, 1, G.coins < ROD_PRICE[G.rod_tier])  -- cell 92x48
   else
     pill(192, 166, 72, "MAXED!", C.mintD)
   end
@@ -3589,11 +5141,12 @@ end
 
 local function draw_plant()
   scene_bg(2)
-  panel("PLANT SEED")
+  MOOD.panel("PLANT SEED")
   for i, id in ipairs(CROPS) do
-    local x = 64 + (i - 1) * 96
-    cream_card(x - 44, 76, 88, 112, 0xD8F0C8)
-    spr(CROP_SPR[id], x - 19, 84, 3)
+    local x = MOOD.UI.plant_cards[i].cx
+    cream_card(x - 32, 76, 64, 112, 0xD8F0C8)
+    if id == "banana" then item_icon("banana", nil, x, 102, 8)
+    else spr(CROP_SPR[id], x - 19, 84, 3) end
     text_c(x, 126, ITEMS[id].name, C.ink, 1)
     text_c(x, 140, "SEEDS x" .. G.seeds[id], C.mintD, 1)
     text_c(x, 154, math.floor(CROP_INFO[id].stage_s * 2 / 60 + 0.5)
@@ -3602,46 +5155,71 @@ local function draw_plant()
   end
   pill(62, 202, 196, "CARROT FAST - PUMPKIN RICH", C.ink)
 end
-local function order_have(o)
+function MOOD.order_source(id)
+  if id == "fish" then return "LAKE" end
+  if id == "peach" then return "TREE" end
+  if id == "banana" then return "TREE/CART" end
+  for _, c in ipairs(CROPS) do if c == id then return "FARM" end end
+  for _, r in ipairs(RECIPES) do if r.out == id then return "POT" end end
+  return "CART"
+end
+function MOOD.order_have(o)
   local n = 0
   for g = o.grade, 3 do n = n + G.inv[o.id][g] end
   return n
 end
 local function draw_orders()
   scene_bg(2)
-  panel("ORDER BOARD")
+  MOOD.panel("")
+  text_c(184, 48, "ORDER BOARD", C.ink, 1)
   ensure_orders()
-  text_c(160, 62, G.request
-    and ("REQUEST: " .. ITEMS[G.request.item].name .. " "
-      .. G.request.price .. " - FIND ANA")
-    or "TODAY - PREMIUM PRICES", C.ink, 1)
-  for i, o in ipairs(G.orders) do
-    local y = 76 + (i - 1) * 52
-    cream_card(36, y, 248, 48, o.done and 0xD8F0C8 or 0xFFF3D8)
-    item_icon(o.id, o.grade, 62, y + 24, 10)
-    host.text(84, y + 8, MOOD.npc_name(o.who) .. ": "
-      .. o.qty .. " " .. GRADE_CH[o.grade] .. " "
-      .. ITEMS[o.id].name, C.ink, 1)
-    host.text(84, y + 24, "REWARD " .. o.reward ..
-      " HAVE " .. order_have(o) .. " "
-      .. (MOOD.friend_tier(o.who) == "stranger"
-        and "new" or MOOD.friend_tier(o.who)), C.mintD, 1)
-    if o.done then
-      pill(204, y + 14, 72, "DONE!", C.mintD)
-    else
-      local can_fill = order_have(o) >= o.qty
-      G.ui_disabled = G.ui_disabled or {}
-      G.ui_disabled.fill = not can_fill
-      btn(204, y + 4, 72, 40, C.orange, "FILL", C.white, 2,
-          not can_fill)  -- grey when HAVE 0: button tells truth
+  if #G.orders > 2 then
+    btn(48, 36, 80, 36, C.blue, "MORE", C.white, 1)  -- cell 96x48
+  end
+  -- request line right of MORE cell, never under it
+  text_c(216, 66, G.request
+    and ("REQ " .. ITEMS[G.request.item].name .. " "
+      .. G.request.price)
+    or "PREMIUM PRICES", C.ink, 1)
+  G.orders_request_y = 66
+  local pages = math.max(1, math.ceil(#G.orders / 2))
+  if G.orders_page >= pages then G.orders_page = pages - 1 end
+  for j = 1, 2 do
+    local i = G.orders_page * 2 + j
+    local o = G.orders[i]
+    if o then
+      local c = MOOD.UI.order_fills[j]
+      local y = c.cy - 28
+      cream_card(28, y, 264, 56, o.done and 0xD8F0C8 or 0xFFF3D8)
+      item_icon(o.id, o.grade, 54, c.cy, 10)
+      G.order_text_scale = 2
+      host.text(76, y + 8, MOOD.npc_name(o.who) .. " x" .. o.qty,
+        C.ink, 2)
+      host.text(76, y + 30, GRADE_CH[o.grade] .. " "
+        .. ITEMS[o.id].name .. " +" .. o.reward
+        .. " HAVE " .. MOOD.order_have(o)
+        .. " " .. MOOD.order_source(o.id), C.ink2, 1)
+      if o.done then
+        pill(c.cx - 36, c.cy - 9, 72, "DONE!", C.mintD)
+      else
+        local can_fill = MOOD.order_have(o) >= o.qty
+        G.ui_disabled = G.ui_disabled or {}
+        G.ui_disabled.fill = not can_fill
+        G.ui_disabled["fill" .. i] = not can_fill
+        btn(c.cx - 36, c.cy - 20, 72, 40, C.orange,
+            can_fill and "FILL" or "NEED", C.white, 2,
+            not can_fill)  -- label+grey tell truth, cell 76x48
+      end
     end
   end
+  text_c(160, 210, "PAGE " .. (G.orders_page + 1) .. "/" .. pages,
+    C.muted, 1)
 end
 local function draw_decor()
   scene_bg(true)
-  panel("DECOR SHOP")
+  MOOD.panel("DECOR SHOP")
   local rot = decor_rotation()
-  text_c(160, 62, "NEW FURNITURE DAILY", C.ink, 1)
+  text_c(124, 66, "NEW FURNITURE DAILY", C.ink, 1)
   for i, f in ipairs(rot) do
     local x = 92 + (i - 1) * 136
     cream_card(x - 60, 80, 120, 104, i == 1 and 0xBCE8F7 or 0xF7C9C9)
@@ -3653,7 +5231,7 @@ local function draw_decor()
     else
       btn(x - 36, 160, 72, 40, C.mintD,
           "BUY " .. furn_price(f), C.white, 1,
-          G.coins < furn_price(f))  -- hit 76x44
+          G.coins < furn_price(f))  -- cell 76x48
     end
   end
   pill(62, 202, 196, "DECORATE AT HOME!", C.ink)
@@ -3662,27 +5240,27 @@ local WALL_COLS = {0xF7E8C8, 0xD8EEF8, 0xE8F0D8}
 local FLOOR_COLS = {0xC89868, 0xA8764A, 0xE0C8A0}
 local ACCENT = {0xF7A8B8, 0x8ED8F2, 0xFFD93A}
 local function draw_interior()
-  -- AC-inspired side-view room: wall row + floor row slots,
-  -- Ghibli sky in the window, original furniture sprites
+  -- AC-inspired side-view room. Density: wall/floor EDIT MODES,
+  -- only the active row's slots are clickable (floor 7 cells,
+  -- wall 6); the other row renders display-only, dimmed.
+  local mode = G.room_mode or "floor"
   local wall = WALL_COLS[G.room.wallpaper]
   local floor = FLOOR_COLS[G.room.floor]
   host.rect(0, 0, W, 148, wall)
   for y = 8, 140, 16 do for x = (y % 32 == 8) and 8 or 16, 312, 16 do
-    host.rect(x, y, 4, 4, ACCENT[G.room.wallpaper]) end end  -- pixel wallpaper
+    host.rect(x, y, 4, 4, ACCENT[G.room.wallpaper]) end end
   host.rect(0, 148, W, 92, floor)
-  for y = 164, 232, 16 do host.rect(0, y, W, 3, 0xA8764A) end  -- pixel planks
+  for y = 164, 232, 16 do host.rect(0, y, W, 3, 0xA8764A) end
   for x = 0, 320, 40 do host.line(x, 148, x - 18, 240, 0xB88858) end
   host.rect(0, 144, W, 6, 0xA8764A)
   -- window with cumulus
   host.rect(128, 14, 64, 62, 0x7AC4EE)
   for x = 128, 184, 8 do host.rect(x, 44 + ((x / 8) % 2) * 4, 4, 4, 0xAEE0F8) end
-  -- stepped pixel cumulus in window
   host.rect(136, 34, 34, 10, C.white); host.rect(142, 27, 22, 8, C.white)
   host.rect(138, 42, 30, 4, 0xC8E2F2); host.rect(172, 18, 12, 12, 0xFFE9A8)
   host.rect(174, 16, 8, 16, 0xFFE9A8)
   host.rect(157, 14, 5, 62, C.cream); host.rect(128, 42, 64, 5, C.cream)
   capsule(122, 8, 76, 10, 0xE88A7A)
-  -- cheap warmth: string lights + rug (interior emptiness note)
   for i = 0, 10 do
     local lx = 18 + i * 29
     local ly = 86 + math.floor(math.sin(i * 1.1) * 4)
@@ -3693,52 +5271,63 @@ local function draw_interior()
   local stars, placed = room_rating()
   pill(6, 6, 118, "MY ROOM " .. stars .. "/5", C.ink)
   pill(204, 6, 110, placed .. " PIECES", C.ink)
-  -- wall slots
+  -- wall slots (clickable only in wall mode)
   for i = 1, 3 do
-    local cx = 56 + (i - 1) * 104
-    if cx > 110 and cx < 210 then cx = cx end  -- window is decor
+    local cx = MOOD.UI.room_wall[i].cx
     local id = G.room.wall[i]
-    local sel = G.room.sel == "wall" and G.room.sel_i == i
+    local sel = mode == "wall" and G.room.sel == "wall"
+      and G.room.sel_i == i
     if sel then rrect(cx - 38, 82, 76, 56, 10, 0xFFE9A8) end
     if id ~= "" and FURN_BY_ID[id] then
       capsule(cx - 34, 128, 68, 7, ACCENT[G.room.wall_col[i] + 1])
       spr("decor", cx - 32, 86, FURN_BY_ID[id].frame)
-    else
+    elseif mode == "wall" then
       rrect(cx - 34, 86, 68, 48, 10, 0xFFF3D8)
       text_c(cx, 100, "+", 0xB07A2A, 2)
     end
   end
-  -- floor slots
+  -- floor slots (clickable only in floor mode)
   for i = 1, 4 do
-    local cx = 44 + (i - 1) * 78
+    local cx = MOOD.UI.room_floor[i].cx
     local id = G.room.floor_slots[i]
-    local sel = G.room.sel == "floor" and G.room.sel_i == i
-    if sel then capsule(cx - 38, 196, 76, 12, 0xFFE9A8) end
+    local sel = mode == "floor" and G.room.sel == "floor"
+      and G.room.sel_i == i
+    if sel then capsule(cx - 34, 184, 68, 12, 0xFFE9A8) end
     if id ~= "" and FURN_BY_ID[id] then
-      capsule(cx - 34, 198, 68, 9, ACCENT[G.room.floor_col[i] + 1])
-      spr("decor", cx - 32, 152, FURN_BY_ID[id].frame)
-    else
-      capsule(cx - 30, 196, 60, 10, 0xFFF3D8)
-      text_c(cx, 182, "+", 0xB07A2A, 2)
+      capsule(cx - 34, 186, 68, 9, ACCENT[G.room.floor_col[i] + 1])
+      spr("decor", cx - 32, 124, FURN_BY_ID[id].frame)
+    elseif mode == "floor" then
+      capsule(cx - 30, 186, 60, 10, 0xFFF3D8)
+      host.circle(cx, 164, 13, 0xFFF3D8)
+      text_c(cx, 157, "+", 0x8A5A2A, 2)
     end
   end
-  draw_avatar("player", 160, 198, 54,
-    G.room.visit_msg ~= "" and "talk" or "idle", false, 1)
   if G.room.visit_msg ~= "" then
     pill(52, 134, 216, G.room.visit_msg, C.ink)
   end
-  btn(8, 196, 72, 40, C.blue, "EXIT", C.white, 2)      -- hit 76x44
-  btn(88, 196, 72, 40, C.purple, "COLOR", C.white, 1)  -- hit 76x44
-  btn(168, 196, 72, 40, C.orange, "STYLE", C.white, 1) -- hit 76x44
-  btn(240, 196, 72, 40, C.mintD, "CHANGE", C.white, 1)
+  local sel_id = G.room.sel == "wall"
+    and G.room.wall[G.room.sel_i]
+    or G.room.floor_slots[G.room.sel_i]
+  G.ui_disabled = G.ui_disabled or {}
+  G.ui_disabled.color = sel_id == ""
+  G.ui_disabled.change = false  -- tap slot cycles piece (no CHANGE btn)
+  -- bottom row: EXIT / mode toggle / COLOR-or-STYLE (density)
+  btn(32, 196, 64, 40, C.blue, "EXIT", C.white, 2)
+  btn(112, 196, 96, 40, C.purple,
+    mode == "floor" and "WALL >" or "FLOOR >", C.white, 1)
+  btn(208, 196, 96, 40, C.orange,
+    sel_id ~= "" and "COLOR" or "STYLE", C.white, 1)
 end
-local function enter_interior()
+function MOOD.enter_interior()
   G.screen = "interior"
+  G.room_mode = G.room.sel or "floor"
   -- villager visit once a day: compliment + occasional gift
   local day = day_number()
   if G.room.visit_day ~= day then
     G.room.visit_day = day
     local stars = room_rating()
+    MOOD.record_room("ana", stars)
+    G.snapshot_dirty = true
     if stars >= 3 then
       G.room.visit_msg = "ANA: SO COZY! +PEACH GIFT"
       add_inv("peach", 2, 1)
@@ -3753,17 +5342,45 @@ local function enter_interior()
 end
 
 -- ---------- input ----------
-local function in_rect(x, y, rx, ry, w, h)
+function MOOD.in_rect(x, y, rx, ry, w, h)
   return x >= rx and x < rx + w and y >= ry and y < ry + h
 end
 local function handle_tap(x, y)
   G.press = {x=x, y=y, t=0.14}
+  if G.screen == "world" then
+    spawn_fx("ripple", x, y)
+    G.tap_ripple_n = (G.tap_ripple_n or 0) + 1
+    G.tap_ripple_xy = x .. "," .. y
+  end
   if G.screen == "plan" then
-    if in_rect(x, y, 20, 164, 156, 52) then  -- APPROVE primary
+    local bp = G.plan and G.plan.build_proposal
+    if bp then  -- APPROVE / NOT TODAY / SAVE INSTEAD
+      local choice = nil
+      if MOOD.cell_hit(MOOD.UI.bp1, x, y) then choice = "approve"
+      elseif MOOD.cell_hit(MOOD.UI.bp2, x, y) then choice = "not_today"
+      elseif MOOD.cell_hit(MOOD.UI.bp3, x, y) then choice = "save" end
+      if not choice then return end
+      G.build_choice = choice
+      G.lot.proposal_day = day_number()  -- no nagging today
+      G.plan_decided, G.plan_active, G.plan_pending = true, true, false
+      if choice == "approve" then
+        MOOD.execute_build(bp.house, bp.resident)
+      elseif choice == "save" then
+        G.lot.save_goal = bp.cost
+        toast("SAVING " .. bp.cost .. " FOR THE HOUSE")
+        MOOD.save_lot()
+      else
+        toast("NOT TODAY - NO BUILD")
+        MOOD.save_lot()
+      end
+      muse_say(G.plan.say)
+      start_auto_session(); return
+    end
+    if MOOD.cell_hit(MOOD.UI.approve, x, y) then  -- APPROVE primary
       G.plan_decided, G.plan_active, G.plan_pending = true, true, false
       muse_say(G.plan.say)
       start_auto_session(); return
-    elseif in_rect(x, y, 184, 172, 104, 44) then  -- SKIP secondary
+    elseif MOOD.cell_hit(MOOD.UI.skip, x, y) then  -- SKIP
       G.plan_decided, G.plan_active, G.plan_pending = true, false, false
       toast("NO PLAN - FREE AUTO")
       start_auto_session(); return
@@ -3771,23 +5388,80 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "report" then  -- summary only, no choices
-    if in_rect(x, y, 96, 188, 128, 48) then  -- CLOSE to street
+    if MOOD.cell_hit(MOOD.UI.report_close, x, y) then  -- CLOSE
       G.screen, G.auto = "world", false
       G.board_new = false; save_report(); return
     end
     return
   end
   if G.screen == "planview" then
-    if in_rect(x, y, 96, 198, 128, 44) then
+    if MOOD.cell_hit(MOOD.UI.close, x, y) then
       G.screen = "world"  -- AUTO never stopped
     end
     return
   end
+  if G.screen == "cart" then
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; return end
+    for i, d in ipairs(MOOD.CART_DRINKS) do
+      if MOOD.cell_hit(MOOD.UI.cart_drinks[i], x, y) then
+        MOOD.buy_cart(d.id, d.price); return
+      end
+    end
+    for i, g in ipairs(MOOD.cart_goods()) do
+      if MOOD.cell_hit(MOOD.UI.cart_goods[i], x, y) then
+        MOOD.buy_cart(g.id, g.price); return
+      end
+    end
+    return
+  end
+  if G.screen == "build" then
+    local b = G.build or {step="house", house="round", resident="ana"}
+    G.build = b
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then
+      G.screen = "world"; G.build = nil; return
+    end
+    if b.step == "house" then
+      for i, hh in ipairs(MOOD.LOT_HOUSES) do
+        if MOOD.cell_hit(MOOD.UI.build_houses[i], x, y) then
+          b.house, b.step = hh.id, "resident"
+          host.tone(760, 70); return
+        end
+      end
+    elseif b.step == "resident" then
+      -- merged confirm: pick resident card, BUILD on same screen
+      for i, r in ipairs(MOOD.LOT_RESIDENTS) do
+        if MOOD.cell_hit(MOOD.UI.build_residents[i], x, y) then
+          b.resident = r; host.tone(760, 70); return
+        end
+      end
+      if MOOD.cell_hit(MOOD.UI.build_resident_go, x, y) then
+        if G.coins < MOOD.BUILD_COST then
+          toast("NEED 800 TO BUILD"); host.tone(300, 90); return
+        end
+        if MOOD.execute_build(b.house, b.resident) then
+          G.screen = "world"; G.build = nil
+        end
+        return
+      end
+    else
+      if MOOD.cell_hit(MOOD.UI.build_go, x, y) then
+        if G.coins < MOOD.BUILD_COST then
+          toast("NEED 800 TO BUILD"); host.tone(300, 90); return
+        end
+        if MOOD.execute_build(b.house, b.resident) then
+          G.screen = "world"; G.build = nil
+        end
+        return
+      elseif MOOD.cell_hit(MOOD.UI.build_change, x, y) then
+        b.step = "house"; return
+      end
+    end
+    return
+  end
   if G.screen == "gift" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; return end
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; return end
     for i, g in ipairs(MOOD.gifts) do
-      local gx = 28 + (i - 1) * 92
-      if in_rect(x, y, gx + 4, 156, 76, 44) then
+      if MOOD.cell_hit(MOOD.UI.gift_buys[i], x, y) then
         if MOOD.buy_gift(g, "ANA", false) then G.screen = "world" end
         return
       end
@@ -3795,14 +5469,14 @@ local function handle_tap(x, y)
     return
   end
   if G.auto and G.gift_pending and G.screen == "world"
-      and in_rect(x, y, 6, 148, 88, 44) then
+      and MOOD.cell_hit(MOOD.UI.giftq, x, y) then
     local gp = G.gift_pending
     MOOD.buy_gift({frame=gp.frame, price=gp.price, name=gp.name},
       gp.who, true, true)
     return  -- approved, AUTO keeps running
   end
   if G.auto and G.screen == "world"
-      and in_rect(x, y, 246, 148, 68, 44) then
+      and MOOD.cell_hit(MOOD.UI.plan_btn, x, y) then
     G.screen = "planview"; return  -- PLAN button, AUTO keeps flag
   end
   if G.auto then
@@ -3816,7 +5490,7 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "howto" then
-    if in_rect(x, y, 96, 168, 128, 48) then
+    if MOOD.cell_hit(MOOD.UI.start, x, y) then
       if G.howto_enter then
         G.howto_enter = false; G.howto_seen = true
         host.kv_set("mf_howto", "1")
@@ -3834,14 +5508,14 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "title" then
-    if in_rect(x, y, 4, 10, 48, 44) then
+    if MOOD.cell_hit(MOOD.UI.help, x, y) then
       G.howto_enter = false; G.screen = "howto"; return
-    elseif in_rect(x, y, 36, 144, 120, 48) and not G.howto_seen then
+    elseif MOOD.cell_hit(MOOD.UI.play, x, y) and not G.howto_seen then
       G.howto_enter = true; G.screen = "howto"; return
-    elseif in_rect(x, y, 36, 144, 120, 48) then G.screen = "world"; G.auto = false
+    elseif MOOD.cell_hit(MOOD.UI.play, x, y) then G.screen = "world"; G.auto = false
       if G.first_coin then toast("ANA WANTS YOUR BANANA!")
       elseif muse_on() then muse_say(MUSE_CONFIG.dialogue.greeting) end
-    elseif in_rect(x, y, 164, 144, 120, 48) then
+    elseif MOOD.cell_hit(MOOD.UI.auto, x, y) then
       enter_auto("auto")  -- daily plan card on first AUTO entry
     end
     if G.screen == "world" and G.grade_toast_pending then
@@ -3851,17 +5525,16 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "haggle" then
-    for i = 1, 4 do  -- hit 54x80, cards touch but never overlap
-      if in_rect(x, y, 98 + (i - 1) * 54, 118, 54, 80) then haggle_move(i); return end
+    for i = 1, 4 do  -- density pitch 64, cell 56x80
+      if MOOD.cell_hit(MOOD.UI.haggle[i], x, y) then haggle_move(i); return end
     end
-    if in_rect(x, y, 96, 198, 220, 42) then settle() end
+    if MOOD.cell_hit(MOOD.UI.settle, x, y) then settle() end
     return
   end
   if G.screen == "change" then
     if G.chg.phase == "done" then finish_sale(G.chg.stars); return end
-    for i, v in ipairs(COIN_VALS) do  -- hit circle r=23 (46px)
-      local cx, cy = coin_pos(i)
-      if (x - cx)^2 + (y - cy)^2 < 23^2 then change_coin(v); return end
+    for i, v in ipairs(COIN_VALS) do  -- density cell 56x56 pitch 72
+      if MOOD.cell_hit(MOOD.UI.coins[i], x, y) then change_coin(v); return end
     end
     return
   end
@@ -3869,22 +5542,26 @@ local function handle_tap(x, y)
     if G.cook.phase == "result" then finish_cook(); return end
     if G.cook.phase == "throw" then return end
     if G.cook.phase == "timing" then cook_result(); return end  -- tap anywhere
-    if in_rect(x, y, 242, 27, 74, 46) then G.cook = nil; G.screen = "world"; return end
-    if #G.cook.picked >= 2 and in_rect(x, y, 228, 81, 88, 46) then
+    if MOOD.cell_hit(MOOD.UI.cook_back, x, y) then G.cook = nil; G.screen = "world"; return end
+    if #G.cook.picked >= 2 and MOOD.cell_hit(MOOD.UI.cook_go, x, y) then
       G.cook.phase = "throw"; G.cook.t = 0; set_anim("throw", 0.8)
       host.tone(520, 90); return
     end
+    if MOOD.cell_hit(MOOD.UI.cook_more, x, y)
+        and #MOOD.cook_items() > 4 then
+      G.cook_page = (G.cook_page + 1)
+        % math.ceil(#MOOD.cook_items() / 4)
+      host.tone(700, 50); return
+    end
     if #G.cook.picked < 3 then
-      local n = 0
-      for _, id in ipairs(ITEM_ORDER) do
-        if inv_count(id) > 0 and id ~= "dubious" then
-          n = n + 1
-          local cx = 52 + ((n - 1) % 5) * 54
-          local cy = 149 + math.floor((n - 1) / 5) * 46
-          -- count picked-but-not-yet-consumed
+      local items = MOOD.cook_items()
+      for n = 1, 4 do
+        local id = items[G.cook_page * 4 + n]
+        if id then
           local used = 0
           for _, p in ipairs(G.cook.picked) do if p == id then used = used + 1 end end
-          if in_rect(x, y, cx - 27, cy - 22, 54, 44) and inv_count(id) > used then  -- hit 54x44
+          if MOOD.cell_hit(MOOD.UI.cook_chips[n], x, y)
+              and inv_count(id) > used then
             G.cook.picked[#G.cook.picked + 1] = id; host.tone(700, 60); return
           end
         end
@@ -3893,49 +5570,54 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "list" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; save(); return end
-    local items0 = list_items()
-    if #items0 > 5 and in_rect(x, y, 138, 34, 76, 42) then
-      G.list_page = (G.list_page + 1) % math.ceil(#items0 / 5)
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then
+      G.list_price = 0; G.screen = "world"; save(); return
+    end
+    if G.list_price and G.list_price > 0 then
+      -- price preset sheet; tap selected tier again removes item
+      local sl = G.stall[G.list_price]
+      local tiers = {0.85, 1.0, 1.3}
+      for i, mul in ipairs(tiers) do
+        if MOOD.cell_hit(MOOD.UI.price_tiers[i], x, y) and sl.id then
+          if math.abs((sl.mul or 1) - mul) < 0.01 then
+            add_inv(sl.id, sl.grade, 1, sl.due, sl.val, sl.sp)
+            G.stall[G.list_price] = {}
+            toast("REMOVED - BACK IN BAG")
+            host.tone(420, 90)
+          else
+            sl.mul = mul
+            sl.price = math.floor(
+              price_of(sl.id, sl.grade, sl.val) * mul + 0.5)
+            toast("PRICE " .. sl.price)
+          end
+          G.list_price = 0; host.tone(760, 70); save(); return
+        end
+      end
+      return
+    end
+    local items0 = MOOD.list_items()
+    if #items0 > 3 and MOOD.cell_hit(MOOD.UI.list_more, x, y) then
+      G.list_page = (G.list_page + 1) % math.ceil(#items0 / 3)
       host.tone(700, 50); return
     end
-    for i = 1, 2 do  -- price steppers hit 46x44 each
-      local cx = 108 + (i - 1) * 104
-      local sl = G.stall[i]
-      if sl.id and in_rect(x, y, cx - 48, 130, 46, 44) then
-        sl.mul = clamp(math.floor(((sl.mul or 1) - 0.1) * 10 + 0.5) / 10, 0.5, 2)
-        sl.price = math.floor(price_of(sl.id, sl.grade, sl.val) * sl.mul + 0.5)
-        host.tone(600, 60); save(); return
-      end
-      if sl.id and in_rect(x, y, cx + 2, 130, 46, 44) then
-        sl.mul = clamp(math.floor(((sl.mul or 1) + 0.1) * 10 + 0.5) / 10, 0.5, 2)
-        sl.price = math.floor(price_of(sl.id, sl.grade, sl.val) * sl.mul + 0.5)
-        host.tone(800, 60); save(); return
+    for i = 1, 2 do  -- tap slot = price preset sheet
+      if MOOD.cell_hit(MOOD.UI.list_slots[i], x, y)
+          and G.stall[i].id then
+        G.list_price = i; host.tone(700, 50); return
       end
     end
-    for i = 1, 2 do  -- slot hit 96x54 (remove)
-      local cx = 108 + (i - 1) * 104
-      if in_rect(x, y, cx - 48, 74, 96, 54) and G.stall[i].id then
-        add_inv(G.stall[i].id, G.stall[i].grade, 1, G.stall[i].due,
-          G.stall[i].val, G.stall[i].sp)
-        G.stall[i] = {}
-        save(); return
-      end
-    end
-    local items = list_items()
-    for j = 1, 5 do  -- item hit 54x44
-      local id = items[G.list_page * 5 + j]
-      local cx = 52 + (j - 1) * 54
-      if id and in_rect(x, y, cx - 27, 176, 54, 44) then
+    local items = MOOD.list_items()
+    for j = 1, 3 do  -- item chips pitch 64/96, cell 64x56
+      local id = items[G.list_page * 3 + j]
+      if id and MOOD.cell_hit(MOOD.UI.list_chips[j], x, y) then
         for i = 1, 2 do
           if not G.stall[i].id then
             local g, due, val, sp = take_sell_inv(id)
             G.stall[i] = {id=id, grade=g, due=due, mul=1,
                           val=val, sp=sp, price=price_of(id, g, val)}
-            if G.first_coin then
-              G.cust_t = math.min(G.cust_t, 1.5)
-              toast("CUSTOMER COMING!")
-            end
+            G.cust_t = math.min(G.cust_t,
+              first_stall_sale() and 6 or 8)
+            toast("CUSTOMER COMING!")
             host.tone(760, 70); save(); return
           end
         end
@@ -3945,14 +5627,21 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "seeds" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; save(); return end
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; save(); return end
+    if MOOD.cell_hit(MOOD.UI.seed_qty, x, y) then
+      G.seed_qty = G.seed_qty == 1 and 4
+        or G.seed_qty == 4 and 12 or 1
+      host.tone(700, 50); return
+    end
     for i, id in ipairs(CROPS) do
-      local yy = 100 + (i - 1) * 48
-      if in_rect(x, y, 209, yy - 22, 72, 44) then  -- BUY hit 72x44
-        if G.coins >= CROP_INFO[id].seed then
-          G.coins = G.coins - CROP_INFO[id].seed
-          G.seeds[id] = G.seeds[id] + 1
-          host.tone(880, 70)
+      if MOOD.cell_hit(MOOD.UI.seed_cards[i], x, y) then
+        local qty = G.seed_qty or 1
+        local price = CROP_INFO[id].seed * qty
+        if G.coins >= price then
+          G.coins = G.coins - price
+          G.seeds[id] = G.seeds[id] + qty
+          toast(ITEMS[id].name .. " SEED X" .. qty)
+          host.tone(880, 70); save()
         else toast("NOT ENOUGH COINS") end
         return
       end
@@ -3960,8 +5649,8 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "tools" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; save(); return end
-    if CAN_PRICE[G.can_tier] and in_rect(x, y, 46, 156, 92, 44) then
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; save(); return end
+    if CAN_PRICE[G.can_tier] and MOOD.cell_hit(MOOD.UI.tool_can, x, y) then
       local price = CAN_PRICE[G.can_tier]
       if G.coins >= price then
         G.coins = G.coins - price; G.can_tier = G.can_tier + 1
@@ -3970,7 +5659,7 @@ local function handle_tap(x, y)
       else toast("NOT ENOUGH COINS") end
       return
     end
-    if ROD_PRICE[G.rod_tier] and in_rect(x, y, 182, 156, 92, 44) then
+    if ROD_PRICE[G.rod_tier] and MOOD.cell_hit(MOOD.UI.tool_rod, x, y) then
       local price = ROD_PRICE[G.rod_tier]
       if G.coins >= price then
         G.coins = G.coins - price; G.rod_tier = G.rod_tier + 1
@@ -3981,10 +5670,9 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "plant" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; return end
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; return end
     for i, id in ipairs(CROPS) do
-      local cx = 64 + (i - 1) * 96
-      if in_rect(x, y, cx - 44, 74, 88, 116) then
+      if MOOD.cell_hit(MOOD.UI.plant_cards[i], x, y) then
         if G.seeds[id] > 0 then
           do_plant(G.plant_plot or 1, id); G.screen = "world"
         else toast("NO " .. ITEMS[id].name .. " SEEDS") end
@@ -3994,14 +5682,19 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "orders" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; save(); return end
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; save(); return end
     ensure_orders()
-    for i, o in ipairs(G.orders) do
-      local yy = 76 + (i - 1) * 52
-      if not o.done and in_rect(x, y, 202, yy + 2, 76, 44) then
-        if order_have(o) >= o.qty then
+    if #G.orders > 2 and MOOD.cell_hit(MOOD.UI.orders_more, x, y) then
+      G.orders_page = (G.orders_page + 1)
+        % math.ceil(#G.orders / 2)
+      host.tone(700, 50); return
+    end
+    for j = 1, 2 do
+      local o = G.orders[G.orders_page * 2 + j]
+      if o and not o.done
+          and MOOD.cell_hit(MOOD.UI.order_fills[j], x, y) then
+        if MOOD.order_have(o) >= o.qty then
           for _ = 1, o.qty do
-            -- consume lowest qualifying grade first
             for g = o.grade, 3 do
               if G.inv[o.id][g] > 0 then
                 G.inv[o.id][g] = G.inv[o.id][g] - 1
@@ -4024,11 +5717,11 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "decor" then
-    if in_rect(x, y, 218, 32, 74, 44) then G.screen = "world"; save(); return end
+    if MOOD.cell_hit(MOOD.UI.done, x, y) then G.screen = "world"; save(); return end
     local rot = decor_rotation()
     for i, f in ipairs(rot) do
-      local cx = 92 + (i - 1) * 136
-      if not G.owned[f.id] and in_rect(x, y, cx - 38, 158, 76, 44) then
+      if not G.owned[f.id]
+          and MOOD.cell_hit(MOOD.UI.decor_buys[i], x, y) then
         local price = furn_price(f)
         if G.coins >= price then
           G.coins = G.coins - price; G.owned[f.id] = true
@@ -4040,8 +5733,8 @@ local function handle_tap(x, y)
     return
   end
   if G.screen == "interior" then
-    local function cycle_slot()
-      local kind, idx = G.room.sel, G.room.sel_i
+    local function cycle_slot(kind, idx)
+      G.room.sel, G.room.sel_i = kind, idx
       local slots = kind == "wall" and G.room.wall or G.room.floor_slots
       local options = {""}
       for _, f in ipairs(FURN) do
@@ -4054,19 +5747,32 @@ local function handle_tap(x, y)
         or FURN_BY_ID[slots[idx]].name)
       host.tone(760, 70); save()
     end
-    if in_rect(x, y, 6, 194, 76, 44) then
+    if MOOD.cell_hit(MOOD.UI.room_exit, x, y) then
       G.screen = "world"; G.room.visit_msg = ""; save(); return
-    elseif in_rect(x, y, 86, 194, 76, 44) then  -- COLOR
-      if G.room.sel == "wall" then
-        local i = G.room.sel_i
-        G.room.wall_col[i] = (G.room.wall_col[i] + 1) % 3
-      else
-        local i = G.room.sel_i
-        G.room.floor_col[i] = (G.room.floor_col[i] + 1) % 3
-      end
-      host.tone(700, 60); save(); return
-    elseif in_rect(x, y, 166, 194, 76, 44) then  -- STYLE
-      if G.room.sel == "wall" then
+    elseif MOOD.cell_hit(MOOD.UI.room_mode, x, y) then
+      G.room_mode = G.room_mode == "floor" and "wall" or "floor"
+      G.room.sel = G.room_mode
+      G.room.sel_i = math.min(G.room.sel_i,
+        G.room_mode == "wall" and 3 or 4)
+      toast(G.room_mode == "wall" and "EDIT WALL" or "EDIT FLOOR")
+      host.tone(700, 60); return
+    elseif MOOD.cell_hit(MOOD.UI.room_look, x, y) then
+      -- COLOR when selected slot occupied, STYLE when empty
+      local sel_id = G.room.sel == "wall"
+        and G.room.wall[G.room.sel_i]
+        or G.room.floor_slots[G.room.sel_i]
+      if sel_id ~= "" then
+        if G.room.sel == "wall" then
+          local i = G.room.sel_i
+          G.room.wall_col[i] = (G.room.wall_col[i] + 1) % 3
+        else
+          local i = G.room.sel_i
+          G.room.floor_col[i] = (G.room.floor_col[i] + 1) % 3
+        end
+        toast("COLOR " .. ((G.room.sel == "wall"
+          and G.room.wall_col[G.room.sel_i]
+          or G.room.floor_col[G.room.sel_i]) + 1))
+      elseif G.room.sel == "wall" then
         G.room.wallpaper = G.room.wallpaper % 3 + 1
         toast("WALLPAPER " .. G.room.wallpaper)
       else
@@ -4074,19 +5780,18 @@ local function handle_tap(x, y)
         toast("FLOOR " .. G.room.floor)
       end
       host.tone(700, 60); save(); return
-    elseif in_rect(x, y, 238, 194, 76, 44) then  -- CHANGE
-      cycle_slot(); return
     end
-    for i = 1, 3 do  -- wall slot hit 76x56
-      local cx = 56 + (i - 1) * 104
-      if in_rect(x, y, cx - 38, 80, 76, 56) then
-        G.room.sel, G.room.sel_i = "wall", i; cycle_slot(); return
+    if G.room_mode == "wall" then
+      for i = 1, 3 do
+        if MOOD.cell_hit(MOOD.UI.room_wall[i], x, y) then
+          cycle_slot("wall", i); return
+        end
       end
-    end
-    for i = 1, 4 do  -- floor slot hit 76x48 (above button bar)
-      local cx = 44 + (i - 1) * 78
-      if in_rect(x, y, cx - 38, 146, 76, 48) then
-        G.room.sel, G.room.sel_i = "floor", i; cycle_slot(); return
+    else
+      for i = 1, 4 do
+        if MOOD.cell_hit(MOOD.UI.room_floor[i], x, y) then
+          cycle_slot("floor", i); return
+        end
       end
     end
     return
@@ -4105,7 +5810,7 @@ local function handle_tap(x, y)
   if b then
     local act = nil
     if b.w then
-      if in_rect(x, y, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h) then act = b.act end
+      if MOOD.in_rect(x, y, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h) then act = b.act end
     elseif (x - b.x)^2 + (y - b.y)^2 < b.r^2 then act = b.act
     elseif b.x2 and (x - b.x2)^2 + (y - b.y2)^2 < b.r^2 then act = b.act2 end
     if act == "plant" then G.plant_plot = b.plot; G.screen = "plant"
@@ -4113,9 +5818,12 @@ local function handle_tap(x, y)
     elseif act == "pick" then do_pick(b.plot)
     elseif act == "bonk" then do_bonk()
     elseif act == "shake" then do_shake()
+    elseif act == "planttree" then MOOD.do_plant_btree()
+    elseif act == "shakebanana" then MOOD.do_shake_banana()
+    elseif act == "btreewait" then toast("BANANAS GROWING...")
     elseif act == "cook" then start_cook()
     elseif act == "board" then G.screen = "report"
-    elseif act == "home" then enter_interior()
+    elseif act == "home" then MOOD.enter_interior()
     elseif act == "orders" then ensure_orders(); G.screen = "orders"
     elseif act == "decor" then G.screen = "decor"
     elseif act == "request" then MOOD.tap_request()
@@ -4124,6 +5832,13 @@ local function handle_tap(x, y)
         G.coins = G.coins - 40; add_inv("banana", 2, 1)
         toast("BOUGHT BANANA -40"); host.tone(880, 80); save()
       else toast("NOT ENOUGH COINS") end
+    elseif act == "reclaim" then MOOD.reclaim_lot()
+    elseif act == "build" then
+      G.build = {step="house", house="round", resident="ana"}
+      G.screen = "build"
+    elseif act == "building" then
+      toast("DONE TOMORROW - " .. MOOD.npc_name(G.lot.resident))
+    elseif act == "cart" then G.screen = "cart"
     elseif act == "drink" then MOOD.buy_treat("drink", false)
     elseif act == "snack" then MOOD.buy_treat("snack", false)
     elseif act == "gift" then G.screen = "gift"
@@ -4132,17 +5847,15 @@ local function handle_tap(x, y)
     elseif act == "haggle" then start_haggle()
     elseif act == "chat" then
       set_anim("talk", 2.2)
-      local line = "TRY PUMPKIN + PEACH..."
-      if muse_on() then
-        G.chat_i = (G.chat_i or 0) + 1
-        local lines = {}
-        for _, v in pairs(MUSE_CONFIG.dialogue.villager) do
-          lines[#lines + 1] = v
-        end
-        table.sort(lines)
-        if #lines > 0 then line = lines[(G.chat_i - 1) % #lines + 1] end
+      local who = b.who or "ana"
+      local line = MOOD.villager_line(who)
+      local gift = MOOD.maybe_friend_gift(who)
+      if gift then
+        muse_say("FOR YOU: " .. ITEMS[gift].name .. "!")
+        burst(160, 120, 3, 6)
       end
       toast(line); host.tone(700, 80)
+      G.snapshot_dirty = true  -- villager memory codes
     elseif act == "fetch" then fill_bucket(); set_anim("carry", 1.6)
     elseif act == "tools" then G.screen = "tools"
     elseif act == "fish" then
@@ -4189,11 +5902,29 @@ local function update_clock()
   end
   apply_aging()
   ensure_orders()
+  MOOD.refresh_day()
+  if G.day_seen ~= day_number() then
+    G.day_seen = day_number()
+    G.morning_toast = true
+    MOOD.lot_on_open()  -- next-day finish / self-decor while on
+  end
+  if G.weather_name == "rain" then
+    for i = 1, 12 do  -- rain auto-waters planted plots
+      if G.plots[i].crop then G.plots[i].watered = true end
+    end
+  end
   G.market_open = G.hour >= 8 and G.hour < 20
 end
 local function update(dt)
   G.t = G.t + dt; G.act_t = G.act_t + dt; update_fx(dt)
   if G.toast_t > 0 then G.toast_t = G.toast_t - dt end
+  if G.screen == "world" and G.toast_t <= 0 then
+    if G.lot_toast ~= "" then
+      toast(G.lot_toast); G.lot_toast = ""
+    elseif G.morning_toast then
+      G.morning_toast = false; toast(MOOD.morning_line())
+    end
+  end
   if G.say_t > 0 then G.say_t = G.say_t - dt end
   if G.grade_fx_t > 0 then G.grade_fx_t = G.grade_fx_t - dt end
   if G.tool_fx.t > 0 then G.tool_fx.t = G.tool_fx.t - dt end
@@ -4213,6 +5944,9 @@ local function update(dt)
     G.plan_card_t = G.plan_card_t - dt
     if G.plan_card_t <= 0 then
       G.plan_decided, G.plan_active, G.plan_pending = true, false, false
+      if G.plan and G.plan.build_proposal then
+        G.lot.proposal_day = day_number(); MOOD.save_lot()
+      end
       toast("PLAN SKIPPED - FREE AUTO")
       start_auto_session()
     end
@@ -4262,6 +5996,7 @@ local function update(dt)
     end
   end
   if G.tree_t > 0 then G.tree_t = G.tree_t - dt end
+  if G.btree_t > 0 then G.btree_t = G.btree_t - dt end
   if G.last_fish_t > 0 then G.last_fish_t = G.last_fish_t - dt end
   if G.fish_t > 0 then
     G.face = 1
@@ -4307,11 +6042,15 @@ local function update(dt)
   -- customer
   if G.screen == "world" then
     if not G.cust then
-      G.cust_t = G.cust_t - dt
-      if G.cust_t <= 0 then
-        if (G.market_open or G.first_coin)
-            and stall_has_items() then spawn_customer() end
-        G.cust_t = cust_interval()
+      if stall_has_items() and (G.market_open or G.first_coin) then
+        G.cust_t = G.cust_t - dt
+        if G.cust_t <= 0 then
+          spawn_customer(); G.cust_t = cust_interval()
+        end
+      else
+        -- empty stall: timer held, never reset at demand-floor
+        -- penalty (52s first-sale wait, player eval 0.19)
+        G.cust_t = math.min(G.cust_t, 8)
       end
     elseif G.cust.state == "walk" then
       G.cust.x = G.cust.x - 55 * dt
@@ -4327,6 +6066,8 @@ local function update(dt)
       + (clamp(G.hag.will, 0, 100) - G.hag.will_disp) * math.min(1, dt * 7)
   end
   if G.screen == "change" and G.chg then
+    if G.chg.reject_t and G.chg.reject_t > 0 then
+      G.chg.reject_t = G.chg.reject_t - dt end
     if G.chg.fly then
       G.chg.fly.t = G.chg.fly.t + dt
       if G.chg.fly.t > 0.55 then G.chg.fly = nil; burst(128, 138, 3, 3) end
@@ -4383,10 +6124,10 @@ function frame(dt_ms)
   if tx then handle_tap(tx, ty) end
   update(dt)
   if G.screen == "title" then draw_title()
-  elseif G.screen == "howto" then draw_howto()
-  elseif G.screen == "plan" then draw_plan()
-  elseif G.screen == "planview" then draw_planview()
-  elseif G.screen == "report" then draw_report()
+  elseif G.screen == "howto" then MOOD.draw_howto()
+  elseif G.screen == "plan" then MOOD.draw_plan()
+  elseif G.screen == "planview" then MOOD.draw_planview()
+  elseif G.screen == "report" then MOOD.draw_report()
   elseif G.screen == "haggle" then draw_haggle()
   elseif G.screen == "change" then draw_change()
   elseif G.screen == "cook" then draw_cook()
@@ -4396,7 +6137,9 @@ function frame(dt_ms)
   elseif G.screen == "plant" then draw_plant()
   elseif G.screen == "orders" then draw_orders()
   elseif G.screen == "decor" then draw_decor()
-  elseif G.screen == "gift" then draw_gift()
+  elseif G.screen == "gift" then MOOD.draw_gift()
+  elseif G.screen == "cart" then MOOD.draw_cart()
+  elseif G.screen == "build" then MOOD.draw_build()
   elseif G.screen == "interior" then draw_interior()
   else draw_world() end
   if G.screen ~= "world" then draw_fx() end

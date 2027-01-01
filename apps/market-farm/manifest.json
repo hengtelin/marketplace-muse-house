@@ -32,18 +32,226 @@
   "girl",
   "mapupu"
  ],
- "description": "Muse Village: Market Farm. Grow, cook, price and sell; Muse plans AUTO strategy daily.",
+ "description": "Muse Village: Market Farm. Grow, cook, sell, build a villager house; sparse big touch cells for the small screen.",
  "entry": "main.lua",
  "features": [
   "touch",
   "clock",
   "avatar",
-  "sprites"
+  "sprites",
+  "muse_trigger",
+  "state_report"
  ],
  "host_api": 2,
  "id": "market-farm",
- "instructions": "Uses your characters. No network.",
+ "instructions": "Uses your characters. Muse can read game state.",
+ "min_firmware": "1.6.2-beta.50",
  "name": "Muse Village",
  "permissions": [],
- "version": "0.16.1"
+ "state_schema": {
+  "fields": [
+   {
+    "name": "coins",
+    "type": "int"
+   },
+   {
+    "name": "rating_x10",
+    "type": "int"
+   },
+   {
+    "name": "day",
+    "type": "int"
+   },
+   {
+    "name": "hour",
+    "type": "int"
+   },
+   {
+    "name": "mode",
+    "type": "code"
+   },
+   {
+    "name": "weather",
+    "type": "code"
+   },
+   {
+    "name": "trend",
+    "type": "code"
+   },
+   {
+    "name": "mood",
+    "type": "int"
+   },
+   {
+    "name": "sales",
+    "type": "int"
+   },
+   {
+    "name": "plan_source",
+    "type": "code"
+   },
+   {
+    "fields": [
+     {
+      "name": "crop",
+      "type": "code"
+     },
+     {
+      "name": "stage",
+      "type": "int"
+     },
+     {
+      "name": "watered",
+      "type": "bool"
+     }
+    ],
+    "max": 12,
+    "name": "plots",
+    "type": "array"
+   },
+   {
+    "fields": [
+     {
+      "name": "item",
+      "type": "code"
+     },
+     {
+      "name": "grade",
+      "type": "int"
+     },
+     {
+      "name": "n",
+      "type": "int"
+     }
+    ],
+    "max": 16,
+    "name": "inventory",
+    "type": "array"
+   },
+   {
+    "fields": [
+     {
+      "name": "item",
+      "type": "code"
+     },
+     {
+      "name": "grade",
+      "type": "int"
+     },
+     {
+      "name": "price",
+      "type": "int"
+     }
+    ],
+    "max": 2,
+    "name": "stall",
+    "type": "array"
+   },
+   {
+    "fields": [
+     {
+      "name": "villager",
+      "type": "code"
+     },
+     {
+      "name": "item",
+      "type": "code"
+     },
+     {
+      "name": "grade",
+      "type": "int"
+     },
+     {
+      "name": "n",
+      "type": "int"
+     },
+     {
+      "name": "reward",
+      "type": "int"
+     },
+     {
+      "name": "done",
+      "type": "bool"
+     }
+    ],
+    "max": 8,
+    "name": "orders",
+    "type": "array"
+   },
+   {
+    "fields": [
+     {
+      "name": "can_tier",
+      "type": "int"
+     },
+     {
+      "name": "rod_tier",
+      "type": "int"
+     },
+     {
+      "name": "water",
+      "type": "int"
+     },
+     {
+      "name": "capacity",
+      "type": "int"
+     }
+    ],
+    "name": "tools",
+    "type": "object"
+   },
+   {
+    "fields": [
+     {
+      "name": "stars",
+      "type": "int"
+     },
+     {
+      "item": "code",
+      "max": 8,
+      "name": "furniture",
+      "type": "array"
+     }
+    ],
+    "name": "room",
+    "type": "object"
+   },
+   {
+    "fields": [
+     {
+      "name": "state",
+      "type": "int"
+     },
+     {
+      "name": "house",
+      "type": "code"
+     },
+     {
+      "name": "resident",
+      "type": "code"
+     },
+     {
+      "name": "decor_n",
+      "type": "int"
+     }
+    ],
+    "name": "lot",
+    "type": "object"
+   },
+   {
+    "name": "spend_today",
+    "type": "int"
+   },
+   {
+    "name": "spend_cap",
+    "type": "int"
+   },
+   {
+    "name": "gift_n",
+    "type": "int"
+   }
+  ],
+  "version": 1
+ },
+ "version": "0.19.4"
 }
