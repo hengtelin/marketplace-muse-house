@@ -1,14 +1,20 @@
 {
   "id": "yellow-dog",
   "label": "Yellow Dog",
-  "version": "0.1.0",
-  "date": "2026-12-29",
+  "version": "0.2.0",
+  "date": "2026-12-31",
   "author": "marketplace-house",
-  "description": "Skeleton-A full-action character, gloves only (bean eyes, system mouth).",
-  "status": "accepted-temporary/device-unverified",
+  "description": "Skeleton-A full-action character, gloves only (bean eyes, system mouth). Layered re-export for multi-layer firmware.",
+  "status": "version-limited/multi-layer-only/device-unverified",
   "mouth_mode": "system",
   "face_profile": "arc",
   "missing_actions": [],
-  "size": 8696,
-  "sha256": "c515e22c30b3529cb122f4a8d91ccaa6c2633b2e9bad5a9afce39b542a0f167a"
+  "min_firmware": "1.6.2-beta.43",
+  "requires": [
+    "multi_layer_render"
+  ],
+  "render_path": "layered",
+  "size": 8711,
+  "sha256": "6d4bf893b4c286c721dd3fe8d6b9cc4a6b4967c1a37b27fa5c63d2c9e5c2b94d",
+  "note": "Beret rigid selector mask corrected from face (4) to appendage (5) so the layered set parses on beta.43; rest colours unchanged."
 }
