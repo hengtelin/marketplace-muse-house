@@ -13,7 +13,7 @@
 -- take over. Exit is the core button, as always.
 
 local W, H = 320, 240
-local WORLD = 2090  -- + first wasteland lot past the lake (v0.18)
+local WORLD = 2620  -- v0.19.8 spread layout, lot past lake
 
 -- ============================================================
 -- MUSE CONFIG  --  your Muse edits ONLY this block.
@@ -153,12 +153,16 @@ local GRADE_CH = {"C", "B", "A"}
 local PERS = {"COLLECTOR", "FOODIE", "BARGAIN", "PROUD"}
 local PERS_ICON = {"*", "H", "$", "!"}
 
--- world layout (x positions)
-local X_HOUSE, X_FARM, X_TREE = 90, 215, 845
-local X_BTREE = 760  -- banana tree between wide house and peach tree
-local X_STALL, X_SEED, X_DECOR, X_SNACK = 975, 1105, 1235, 1295
-local X_VHOUSE, X_AFRAME, X_LAKE = 1355, 1465, 1595
-local X_LOT = 1955  -- first wasteland lot, past the lake shore
+-- world layout (x positions). v0.19.8 (Lin): buildings
+-- spread so no two fronts are within ~40px (actual gaps
+-- 54-82px street/village); character + bubble fit between.
+-- fronts: stall +-52, snack +-44, round +-40, aframe +-44,
+-- wide +-61, mushroom +-59, lot +-72, lake water x-24..
+local X_HOUSE, X_FARM, X_TREE = 90, 215, 990
+local X_BTREE = 900  -- banana tree, wide house / peach gap
+local X_STALL, X_SEED, X_DECOR, X_SNACK = 1130, 1300, 1470, 1620
+local X_VHOUSE, X_AFRAME, X_LAKE = 1770, 1910, 2060
+local X_LOT = 2480  -- first wasteland lot, past the lake shore
 
 G = {
   screen="title", auto=false, t=0, cam=0, px=140, face=1,
@@ -1320,6 +1324,20 @@ local function pill(x, y, w, s, col, bg)
       x + w / 2 - #s * 3, y + 5, #s * 6, 7)
   end
 end
+-- v0.19.8 (Lin): landmark sign pill -- NO edge clamp, so
+-- labels scroll off with the world instead of sticking to
+-- the screen edge; drawn only while centre on screen, near
+-- the player, max 2 signs at once (less on-screen text).
+function MOOD.sign_pill(cx, y, w, s)
+  if cx < 0 or cx > W then return end
+  if (G.signs_shown or 0) >= 2 then return end
+  G.signs_shown = (G.signs_shown or 0) + 1
+  G.sign_labels = (G.sign_labels or "") .. s .. ","
+  local x = cx - w / 2
+  rrect(x - 2, y - 2, w + 4, 22, 10, C.ink)
+  rrect(x, y, w, 18, 9, C.cream)
+  text_c(cx, y + 5, s, C.ink, 1)
+end
 -- v0.19.6 min-font: scale-2 pill for must-read short labels
 local function pill2(x, y, w, s, col, bg)
   x = clamp(x, 4, W - w - 4)
@@ -2124,7 +2142,8 @@ local function draw_avatar(who, sx, feet, h, action, flip, mood, prop, t)
 end
 
 -- twin/hero readability (Expert): twin NPC gets teal bow+scarf
--- + name plate above head; player gets gold marker triangle.
+-- + name plate above head; player gold triangle only while
+-- the twin is on screen (v0.19.8, Lin).
 function MOOD.twin_mark(who, x, feet, h)
   if not MOOD.is_twin(who) then return end
   G.twin_shown = MOOD.npc_name(who)
@@ -2288,6 +2307,7 @@ local function stall_draw(wx, sprite, who, label, slots)
   if who then
     draw_avatar(who, x, 166, 44, "idle", false, 1)
     MOOD.twin_mark(who, x, 166, 44)
+    G.sellers_drawn = (G.sellers_drawn or "") .. who .. ","
   end
   local panel_col = sprite == "stall_green" and 0x2EB872
     or sprite == "stall_purple" and 0x8A7AE8 or 0x3A7EC8
@@ -2317,11 +2337,7 @@ local function stall_draw(wx, sprite, who, label, slots)
   end
   if label and label ~= "" then
     local lw = math.max(68, #label * 6 + 18)
-    local px0 = clamp(x - lw / 2, 4, W - lw - 4)
-    if not G.bubble then
-      pill(x - lw / 2, 60, lw, label, C.ink)
-      G.signs_shown = (G.signs_shown or 0) + 1
-    end
+    if not G.bubble then MOOD.sign_pill(x, 60, lw, label) end
   end
 end
 local SEED_GOODS = {{id="pumpkin", grade=2, price=20},
@@ -2334,7 +2350,7 @@ end
 local function tree_draw(wx, fruit)
   if not visible(wx, 66) then return end
   spr("tree_peach", sx(wx) - 48, 76, 1 + math.floor(G.t / 0.9) % 2)
-  if not fruit then pill(sx(wx) - 26, 70, 52, "...", C.ink) end
+  if not fruit then MOOD.sign_pill(sx(wx), 70, 52, "...") end
 end
 local function camphor_draw(wx)
   if not visible(wx, 66) then return end
@@ -2361,7 +2377,7 @@ function MOOD.banana_tree_draw()
     host.circle(x + 16, 118, 5, 0x84CC68)
     host.circle(x - 18, 128, 4, 0x84CC68)
   end
-  if not G.bubble then pill(x - 40, 58, 80, "BANANA TREE", C.ink) end
+  if not G.bubble then MOOD.sign_pill(x, 58, 80, "BANANA TREE") end
 end
 local function plot_xy(i)
   -- single row of 12 plots (Lin 2026-12-27): unambiguous bubbles/taps
@@ -2400,7 +2416,7 @@ local function farm_draw()
       end
     end
   end
-  if visible(X_FARM + 209, 60) and not G.bubble then pill(sx(X_FARM + 209) - 34, 112, 68, "FARM", C.ink) end
+  if visible(X_FARM + 209, 60) and not G.bubble then MOOD.sign_pill(sx(X_FARM + 209), 112, 68, "FARM") end
 end
 function MOOD.lot_decor_draw(x)
   local mask = G.lot.decor_mask
@@ -2495,8 +2511,8 @@ function MOOD.lot_draw()
     draw_avatar(l.resident, x + 66, 214, 56, "idle", true, 1)
     MOOD.twin_mark(l.resident, x + 66, 214, 56)
     if not G.bubble then
-      pill(x - 52, 52, 104,
-        MOOD.npc_name(l.resident) .. "'S HOUSE", C.ink)
+      MOOD.sign_pill(x, 52, 104,
+        MOOD.npc_name(l.resident) .. "'S HOUSE")
     end
   end
 end
@@ -2536,7 +2552,7 @@ local function lake_draw()
   host.rect(x - 46, 202, 10, 3, 0xEAF6FA)  -- post foam
   host.rect(x + 22, 202, 10, 3, 0xEAF6FA)
   spr("dock", x - 16, 138)
-  if not G.bubble then pill(x + 128, 116, 68, "LAKE", C.ink) end
+  if not G.bubble then MOOD.sign_pill(x + 162, 116, 68, "LAKE") end
 end
 local function bunny_draw()
   if not G.bunny then return end
@@ -2570,20 +2586,17 @@ local function hud()
   spr("coin", 13, 7, 1 + math.floor(G.t * 6) % 4)
   host.text(40, 11, tostring(G.coins), C.ink, 2)
   host.text(88, 14, string.format("%02d:00", G.hour), C.muted, 1)
-  pill(128, 8, 104, "", C.ink)
+  -- v0.19.8 (Lin): no permanent rating in HUD; rating lives
+  -- on home board/report + change-making seller moment.
+  pill(128, 8, 76, "", C.ink)
   host.circle(140, 17, 5, C.water); host.circle(138, 15, 2, C.white)
   host.text(150, 11, G.bucket .. "/" .. can_cap(), C.ink2, 2)
   for i = 1, G.can_tier do host.circle(128 + i * 7, 24, 2, C.blueD) end
-  G.rating_shown = MOOD.rating_label()
+  G.rating_shown = nil
   G.market_status = G.auto and "AUTO"
     or G.market_open and "OPEN" or "SHUT"
-  host.circle(190, 17, 5, G.auto and C.blueD
+  host.circle(194, 17, 5, G.auto and C.blueD
     or G.market_open and 0x35704A or C.red)
-  host.text(196, 11, G.rating_shown, C.ink, 2)
-  local _, _, pfrac = MOOD.perk_progress()
-  G.perk_frac = pfrac
-  host.rect(136, 28, 88, 3, 0xE8DFC8)
-  host.rect(136, 28, math.floor(88 * pfrac), 3, 0xB07A2A)
   if G.say_t > 0 and G.screen == "world" then
     -- dialogue scale 2, wrapped <=18 chars/line (v0.19.6)
     local lines = wrap_lines(G.say, 18)
@@ -3643,7 +3656,7 @@ end
 -- ---------- autopilot (lazy, low skill, charming: Lin) ----------
 local LAZY_BREAKS = {
   {kind="nap",   x=X_TREE,       say="FIVE MORE MINUTES..."},
-  {kind="bench", x=1420,         say="SO COMFY..."},
+  {kind="bench", x=1840,         say="SO COMFY..."},
   {kind="snack", x=X_FARM + 209,  say="SNACK BREAK!"},
   {kind="chat",  x=X_DECOR,      say="AND THEN I SAID..."},
   {kind="fish",  x=X_LAKE + 30,  say="JUST ONE MORE CAST"},
@@ -4584,7 +4597,28 @@ function MOOD.draw_gift()
   end
   pill2(52, 198, 216, "MOOD +8 ANA LOVES", C.ink)
 end
+-- v0.19.8 (Lin): gold hero triangle only while the twin NPC
+-- is actually drawn in this viewport; mirror every world
+-- twin draw condition (stall sellers, snack, lot resident,
+-- customer, request) so marker == twin on screen.
+function MOOD.twin_on_screen()
+  if visible(X_SEED, 70)
+      and not (G.request and G.request.state == "ask")
+      and MOOD.is_twin("ana") then return true end
+  if visible(X_DECOR, 70)
+      and MOOD.is_twin("girl") then return true end
+  if visible(X_SNACK, 56)
+      and MOOD.is_twin("mapupu") then return true end
+  if visible(X_LOT, 110) and G.lot and G.lot.state >= 2
+      and MOOD.is_twin(G.lot.resident) then return true end
+  if G.cust and visible(G.cust.x, 60)
+      and MOOD.is_twin(G.cust.who) then return true end
+  if G.request and visible(G.request.x, 50)
+      and MOOD.is_twin(G.request.who) then return true end
+  return false
+end
 local function draw_world()
+  G.signs_shown = 0; G.sign_labels = ""
   G.bubble = current_bubble()  -- signs yield to bubbles (occlusion)
   draw_sky()
   house_mushroom(X_HOUSE)
@@ -4602,36 +4636,36 @@ local function draw_world()
   if visible(X_HOUSE + 70, 50) then
     local x = sx(X_HOUSE + 70)
     spr("pot", x - 28, 158, 1 + math.floor(G.t / 0.6) % 2)
-    if not G.bubble then pill(x - 26, 126, 52, "POT", C.ink) end
+    if not G.bubble then MOOD.sign_pill(x, 126, 52, "POT") end
   end
   if visible(196, 30) then spr("decor", sx(196) - 32, 160, 2) end
   farm_draw()
-  house_wide(X_FARM + 485)
-  if visible(665, 44) then spr("decor", sx(665) - 32, 158, 4) end
+  house_wide(760)  -- wide house, farm/street gap
+  if visible(680, 44) then spr("decor", sx(680) - 32, 158, 4) end
   MOOD.banana_tree_draw()
   tree_draw(X_TREE, G.tree_t <= 0)
-  if visible(915, 30) then spr("decor", sx(915) - 32, 160, 3) end
+  if visible(1055, 30) then spr("decor", sx(1055) - 32, 160, 3) end
   local selling = G.cust and G.cust.state == "wait"
     and math.abs(G.px - X_STALL) < 90
   G.seller_open = selling and true or false
-  G.signs_shown = 0
   stall_draw(X_STALL, player_stall_sprite(),
     selling and "player" or nil, player_stall_sign(), G.stall)
-  -- NPC sellers appear only when player is there to ask/open
+  -- v0.19.8 (Lin device): booth NPCs render whenever the
+  -- booth is on screen, not only when player is close;
+  -- interaction/bubble proximity rules unchanged. Ana
+  -- leaves seed booth only while she is the requester.
+  G.sellers_drawn = ""
   stall_draw(X_SEED, "stall_purple",
-    (math.abs(G.px - X_SEED) < 56
-      and not (G.request and G.request.state == "ask"))
+    (not (G.request and G.request.state == "ask"))
       and "ana" or nil,
     (math.abs(G.px - X_SEED) < 110 and math.abs(G.px - X_SEED) <= math.abs(G.px - X_DECOR)) and "SEEDS" or "", SEED_GOODS)
-  stall_draw(X_DECOR, "stall_green",
-    math.abs(G.px - X_DECOR) < 56 and "girl" or nil,
+  stall_draw(X_DECOR, "stall_green", "girl",
     (math.abs(G.px - X_DECOR) < 110 and math.abs(G.px - X_DECOR) < math.abs(G.px - X_SEED)) and "DECOR" or "", decor_goods())
   if visible(X_SNACK, 56) then  -- drinks/snack cart, pixel prop
     local x = sx(X_SNACK)
-    if math.abs(G.px - X_SNACK) < 34 then
-      draw_avatar("mapupu", x, 176, 44, "idle", false, 1)
-      MOOD.twin_mark("mapupu", x, 176, 44)
-    end
+    draw_avatar("mapupu", x, 176, 44, "idle", false, 1)
+    MOOD.twin_mark("mapupu", x, 176, 44)
+    G.sellers_drawn = G.sellers_drawn .. "mapupu,"
     for i = 0, 5 do
       host.rect(x - 42 + i * 14, 128, 14, 10,
         i % 2 == 0 and C.red or C.cream)
@@ -4646,7 +4680,19 @@ local function draw_world()
     host.line(x - 22, 154, x - 16, 144, C.red)
     host.circle(x + 22, 166, 10, 0xF7A84E)
     host.circle(x + 18, 162, 3, 0xC98A5A); host.circle(x + 26, 170, 3, 0xC98A5A)
-    if math.abs(G.px - X_SNACK) < 110 then pill(x - 40, 182, 80, "SNACKS", C.ink) end
+    MOOD.sign_pill(x, 182, 80, "SNACKS")
+  end
+  -- gap fillers (v0.19.8): fence rails + path stones in the
+  -- widened gaps so spacing reads as street, not emptiness
+  for _, gx in ipairs({1215, 1385, 1545, 1695, 1840}) do
+    if visible(gx, 40) then
+      local x = sx(gx)
+      host.rect(x - 26, 186, 52, 4, 0xA8764A)
+      host.rect(x - 26, 196, 52, 4, 0xA8764A)
+      for i = -1, 1 do host.rect(x + i * 22 - 2, 180, 5, 26, 0x8A5A3B) end
+      host.circle(x - 14, 216, 5, 0xC8B898)
+      host.circle(x + 12, 220, 6, 0xB8A888)
+    end
   end
   house_round(X_VHOUSE)
   if G.gift_frame > 0 and visible(X_VHOUSE, 60) then
@@ -4655,15 +4701,15 @@ local function draw_world()
     spr("sparkle", sx(X_VHOUSE) + 42, 146, 3)
   end
   house_aframe(X_AFRAME)
-  if visible(1420, 40) then  -- bench for lazy breaks
-    local bx = sx(1420)
+  if visible(1840, 40) then  -- bench for lazy breaks
+    local bx = sx(1840)
     capsule(bx - 26, 190, 52, 8, 0xA8764A)
     capsule(bx - 26, 178, 52, 7, 0xC89868)
     host.rect(bx - 22, 198, 6, 14, 0x8A5A3B)
     host.rect(bx + 16, 198, 6, 14, 0x8A5A3B)
   end
-  camphor_draw(1543)
-  if visible(1527, 30) then spr("decor", sx(1527) - 32, 160, 3) end
+  camphor_draw(1995)
+  if visible(1700, 30) then spr("decor", sx(1700) - 32, 160, 3) end
   lake_draw()
   MOOD.lot_draw()
   bunny_draw()
@@ -4735,8 +4781,9 @@ local function draw_world()
     nil, p_t)
   end
   G.player_act = p_act  -- sim/QA visibility
-  if not G.seller_open then  -- hero marker: gold triangle, no pill
-    G.hero_marker = true
+  -- hero marker: gold triangle only with twin on screen (Lin)
+  G.hero_marker = (not G.seller_open) and MOOD.twin_on_screen()
+  if G.hero_marker then
     local mx, my = sx(G.px), p_feet - 82 + math.sin(G.t * 4) * 2
     host.rect(mx - 8, my, 16, 5, 0xFFD93A)
     host.rect(mx - 5, my + 5, 10, 5, 0xFFD93A)
