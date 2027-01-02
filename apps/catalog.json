@@ -51,7 +51,7 @@
     {
       "id": "market-farm",
       "name": "Muse Village",
-      "version": "0.19.4",
+      "version": "0.19.7",
       "author": "marketplace-house",
       "description": "Muse Village: Market Farm. Grow, cook, sell, build a villager house; sparse big touch cells for the small screen.",
       "host_api": 2,
@@ -71,8 +71,8 @@
       ],
       "min_firmware": "1.6.2-beta.50",
       "permissions": [],
-      "size": 240431,
-      "sha256": "4bb30c89f59de33092909229e16018763d6915ed239e9e7e181bc0808ec4f0ae",
+      "size": 247961,
+      "sha256": "77dca50be2719bbbd6e466b00c3122e46b9441102705573285d1196408e6c935",
       "files": [
         {
           "path": "assets/badges.mspr",
@@ -196,13 +196,13 @@
         },
         {
           "path": "main.lua",
-          "size": 240431,
-          "sha256": "4bb30c89f59de33092909229e16018763d6915ed239e9e7e181bc0808ec4f0ae"
+          "size": 247961,
+          "sha256": "77dca50be2719bbbd6e466b00c3122e46b9441102705573285d1196408e6c935"
         },
         {
           "path": "manifest.json",
           "size": 3736,
-          "sha256": "41a5a7e8e736f37672a14bd18f74ad9afcd9eac0dd9f5546ef4a23df616f63ee"
+          "sha256": "4855c51ad07a68dfd76828e7af82a86e7e6687e4da757d647a1c07187ad90382"
         }
       ]
     },
